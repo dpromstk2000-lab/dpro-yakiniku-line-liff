@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜日時予約</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
@@ -49,8 +50,25 @@ async function init(){
   $("courseId").innerHTML='<option value="">席のみ・標準時間</option>'+d.courses.map(c=>`<option value="${c.id}">${YK.esc(c.course_name)}（${c.duration_minutes}分）</option>`).join("");
   $("seatPreference").innerHTML='<option value="any">どこでもよい</option>'+d.seating_areas.map(a=>`<option value="${a.seat_type}">${YK.esc(a.area_name)}</option>`).join("");
   const q=new URLSearchParams(location.search);if(q.get("course_id"))$("courseId").value=q.get("course_id");
+  await prefillCustomer();
   await loadSlots();
  }catch(e){YK.showError(e)}
+}
+async function prefillCustomer(){
+ try{
+  const mine=await YK.api("/api/public/reservations/me",{identity:true});
+  if(!mine.customer)return;
+  const f=form.elements;
+  if(!f.customer_name.value)f.customer_name.value=mine.customer.customer_name||"";
+  if(!f.phone.value)f.phone.value=mine.customer.phone||"";
+  if(!f.allergy_notes.value)f.allergy_notes.value=mine.customer.allergy_notes||"";
+  if(f.child_chairs)f.child_chairs.value=String(mine.customer.child_chair_default||0);
+  if(mine.customer.preferred_seat_type&&mine.customer.preferred_seat_type!=="any"){
+    $("seatPreference").value=mine.customer.preferred_seat_type;
+  }
+  const note=document.createElement("div");note.className="notice good";note.innerHTML=`<strong>登録済み情報を呼び出しました</strong><div class="small">${YK.esc(mine.customer.customer_name)} 様・${YK.esc(mine.customer.phone)}</div>`;
+  form.querySelector("section.panel:nth-of-type(2) .panel-title").insertAdjacentElement("afterend",note);
+ }catch(e){console.warn("顧客事前入力をスキップ",e)}
 }
 async function loadSlots(){
  selectedSlot=null;$("startAt").value="";const party=Number($("adults").value)+Number($("children").value)+Number($("infants").value);

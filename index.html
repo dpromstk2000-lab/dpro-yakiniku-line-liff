@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜予約・順番受付</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
@@ -22,20 +23,23 @@
 <a class="card" href="#shopInfo" style="text-decoration:none"><h3>店舗情報</h3><p class="muted">営業時間・住所・電話番号</p></a>
 </section>
 <section id="courses" class="panel"><div class="panel-title"><div><h2>コース</h2><div class="small">利用時間と料金を確認して予約できます。</div></div></div><div id="courseList" class="grid three"><div class="loading">読み込み中…</div></div></section>
-<section id="shopInfo" class="panel"><div class="panel-title"><div><h2>店舗情報</h2><div class="small">臨時休業などは予約画面へ自動反映されます。</div></div></div>
-<div class="grid two"><div><dl class="kv"><dt>店舗</dt><dd id="shopName">－</dd><dt>電話</dt><dd id="shopPhone">－</dd><dt>住所</dt><dd id="shopAddress">－</dd></dl></div><div id="hoursList" class="list"></div></div></section>
+<section id="shopInfo" class="panel"><div class="panel-title"><div><h2>店舗情報</h2><div class="small">臨時休業・特別営業時間は予約画面へ自動反映されます。</div></div></div>
+<div class="shop-info-layout">
+<div class="shop-profile"><dl class="kv"><dt>店舗</dt><dd id="shopName">－</dd><dt>電話</dt><dd id="shopPhone">－</dd><dt>住所</dt><dd id="shopAddress">－</dd></dl>
+<div class="operation-note" style="margin-top:14px"><b>ご案内</b><span class="small">混雑時は受付順と席の準備状況を合わせてご案内します。</span></div></div>
+<div id="hoursList" class="hours-compact"></div></div></section>
 </main><footer class="footer">DPRO 焼肉店 予約・順番受付 LINE</footer>
 <div id="dproToast" class="toast hidden"></div>
-<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-<script src="config.js"></script><script src="common.js"></script>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script><script src="config.js"></script><script src="common.js"></script>
 <script>
-const $=YK.byId; let shopData=null;
+const $=YK.byId;
 async function load(){
   try{
     const [shop,queue]=await Promise.all([
-      YK.api("/api/public/shop"),YK.api("/api/public/queue/status",{query:{party_size:4,seat_preference:"any"}})
+      YK.api("/api/public/shop"),
+      YK.api("/api/public/queue/status",{query:{party_size:4,seat_preference:"any"}})
     ]);
-    shopData=shop;$("brandName").textContent=shop.shop.shop_name;$("shopName").textContent=shop.shop.shop_name;
+    $("brandName").textContent=shop.shop.shop_name;$("shopName").textContent=shop.shop.shop_name;
     $("heroName").textContent=`${shop.shop.shop_name}へ、ようこそ。`;$("heroSubtitle").textContent=shop.shop.subtitle;
     $("shopPhone").textContent=shop.shop.phone||"－";$("shopAddress").textContent=[shop.shop.postal_code,shop.shop.address].filter(Boolean).join(" ");
     $("openBadge").textContent=queue.open_now?"営業中":"現在は営業時間外";
@@ -44,11 +48,17 @@ async function load(){
     $("waitingNote").textContent=queue.paused?"順番受付は一時停止中":queue.online_enabled?"LINE受付できます":"店頭受付のみ";
     $("courseList").innerHTML=shop.courses.length?shop.courses.map(c=>`<article class="card"><div class="card-head"><h3>${YK.esc(c.course_name)}</h3><span class="chip red">${c.duration_minutes}分</span></div><p class="muted">${YK.esc(c.description||"")}</p><div class="card-meta"><span>${YK.money(c.price_per_person)}</span><span>${c.min_party_size||1}名～</span></div><a class="btn block" href="${YK.carryQuery("reserve.html",{course_id:c.id})}">このコースで予約</a></article>`).join(""):'<div class="empty">現在案内中のコースはありません。</div>';
     const days=["日","月","火","水","木","金","土"];
-    $("hoursList").innerHTML=days.map((d,i)=>{
+    $("hoursList").innerHTML=days.map((day,i)=>{
       const rows=shop.business_hours.filter(h=>Number(h.weekday)===i);
-      return `<div class="card"><strong>${d}曜日</strong><div class="small">${rows.length?rows.map(h=>h.is_closed?"定休日":`${YK.esc(h.period_name)} ${String(h.open_time).slice(0,5)}～${String(h.close_time).slice(0,5)}`).join("<br>"):"休業"}</div></div>`;
+      const closed=!rows.length||rows.every(h=>h.is_closed);
+      const detail=rows.length?rows.map(h=>h.is_closed?"定休日":`${YK.esc(h.period_name)} ${String(h.open_time).slice(0,5)}～${String(h.close_time).slice(0,5)}`).join("<br>"):"休業";
+      return `<article class="hours-card ${closed?"closed":""}"><strong>${day}曜日</strong><div class="small">${detail}</div></article>`;
     }).join("");
   }catch(e){YK.showError(e);$("courseList").innerHTML='<div class="empty">店舗情報を取得できませんでした。</div>'}
 }
-load();setInterval(()=>YK.api("/api/public/queue/status",{query:{party_size:4,seat_preference:"any"}}).then(q=>{$("waitingCount").textContent=q.show_waiting_count?`${q.waiting_groups}組`:"－";$("waitEstimate").textContent=q.show_estimated_wait?q.display:"－"}).catch(()=>{}),60000);
+load();
+setInterval(()=>YK.api("/api/public/queue/status",{query:{party_size:4,seat_preference:"any"}}).then(q=>{
+  $("waitingCount").textContent=q.show_waiting_count?`${q.waiting_groups}組`:"－";
+  $("waitEstimate").textContent=q.show_estimated_wait?q.display:"－";
+}).catch(()=>{}),60000);
 </script></body></html>

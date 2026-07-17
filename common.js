@@ -7,10 +7,12 @@
   const shopCode = qs.get("shop_code") || C.shopCode || "dpro_yakiniku_demo";
   const demoView = qs.get("demo") === "1";
   const adminStorageKey = `dpro_yakiniku_admin_${shopCode}`;
+  const visitorStorageKey = `dpro_yakiniku_visitor_${shopCode}`;
   const pageBase = /^https?:/i.test(location.href)
     ? location.href
     : "https://dpro-yakiniku.local/";
   let memoryAdminCode = "";
+  let memoryVisitorId = "";
   let identityPromise = null;
 
   function esc(value) {
@@ -163,14 +165,32 @@
     return false;
   }
 
+  function visitorId() {
+    if (demoView) return C.demoLineUserId || "yakiniku_demo_line_001";
+    try {
+      let id = localStorage.getItem(visitorStorageKey);
+      if (!id) {
+        id = `web_demo_${crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2)}`}`;
+        localStorage.setItem(visitorStorageKey, id);
+      }
+      return id;
+    } catch {
+      if (!memoryVisitorId) {
+        memoryVisitorId = `web_demo_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      }
+      return memoryVisitorId;
+    }
+  }
+
   async function getIdentity() {
     if (identityPromise) return identityPromise;
     identityPromise = (async () => {
       const fallback = {
-        lineUserId: C.demoLineUserId || "yakiniku_demo_line_001",
+        lineUserId: visitorId(),
         idToken: "",
-        displayName: "デモ利用者",
-        verified: false
+        displayName: demoView ? "デモ利用者" : "Web確認利用者",
+        verified: false,
+        fallback: true
       };
       try {
         if (!C.liffId || !window.liff) return fallback;
@@ -185,7 +205,8 @@
           idToken: liff.getIDToken() || "",
           displayName: profile.displayName || "",
           pictureUrl: profile.pictureUrl || "",
-          verified: true
+          verified: true,
+          fallback: false
         };
       } catch (error) {
         console.warn("LIFF初期化をデモIDへフォールバックしました", error);
@@ -303,7 +324,8 @@
     todayJst, addDays, money, partyText, reservationLabels, waitLabels, tableLabels, seatLabels,
     purposeLabels, statusLabel, statusChip, seatLabel, purposeLabel, toast, showError, carryQuery,
     setAdminCode, getAdminCode, clearAdminCode, assertWritable, getIdentity, api, adminApi,
-    openModal, formObject, toInt, totalParty, setBusy, updateClock, ensureAdminInput, init
+    openModal, formObject, toInt, totalParty, setBusy, updateClock, ensureAdminInput,
+    visitorId, init
   });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();

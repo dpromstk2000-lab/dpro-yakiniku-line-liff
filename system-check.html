@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜システムチェック</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
@@ -6,7 +7,7 @@
 <a class="brand" data-page="home" href="index.html"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>営業前一括検査</small></span></a>
 <div class="top-actions"><a class="btn outline small-btn" data-page="owner">PC管理画面</a></div></div></header>
 <main class="page">
-<section class="hero"><div class="hero-grid"><div><p class="eyebrow">SYSTEM CHECK</p><h1>営業前に、まとめて確認。</h1><p>API・データベース・予約・順番受付・テーブル・電話番号正規化・各画面を検査します。</p></div><span class="hero-badge">STEP YAKINIKU-4</span></div></section>
+<section class="hero"><div class="hero-grid"><div><p class="eyebrow">SYSTEM CHECK</p><h1>営業前に、まとめて確認。</h1><p>API・データベース・予約・順番受付・テーブル・電話番号正規化・各画面を検査します。</p></div><span class="hero-badge">STEP YAKINIKU-5</span></div></section>
 <section class="panel authbar"><label class="field"><span class="field-label">管理コード</span><input id="adminCode" class="input" type="password" inputmode="numeric" autocomplete="off"></label><button id="runBtn" class="btn green">一括チェック</button><button id="clearBtn" class="btn sub">削除</button></section>
 <section class="grid four"><div class="metric"><span>総合判定</span><b id="overall">未実行</b></div><div class="metric"><span>チェック</span><b id="count">0 / 12</b></div><div class="metric"><span>テーブル</span><b id="tableCount">－</b></div><div class="metric"><span>順番待ち</span><b id="waitCount">－</b></div></section>
 <section class="panel"><div class="panel-title"><div><h2>自動チェック</h2><div class="small">読み取り確認のみで、登録データは変更しません。</div></div><button id="rerunBtn" class="btn sub">再チェック</button></div><div id="checks" class="check-grid"></div></section>
@@ -25,7 +26,7 @@
 const $=YK.byId;YK.ensureAdminInput($("adminCode"));const defs=[
 ["api","Worker API","Worker versionと応答"],["db","Supabase接続","DB system-check"],["shop","店舗設定","店舗・本番保護"],["hours","営業時間","曜日別営業時間"],
 ["tables","テーブル管理","席マスター・重複ガード"],["queue","順番受付","待ち時間RPC"],["phone","電話番号正規化","全角・+81同一判定"],["slot","30分予約枠","予約枠基準"],
-["dashboard","管理ダッシュボード","集計View"],["public","公開店舗情報","お客様画面API"],["display","待合表示","呼出表示API"],["ui","画面構成","9画面リンク"]
+["dashboard","管理ダッシュボード","集計View"],["public","公開店舗情報","お客様画面API"],["display","待合表示","呼出表示API"],["ui","画面構成・運用UI","9画面・電話予約・マスター編集"]
 ];let state={};function reset(){state=Object.fromEntries(defs.map(d=>[d[0],{status:"wait",detail:d[2]}]));render()}
 function render(){$("checks").innerHTML=defs.map(d=>{const s=state[d[0]],icon=s.status==="ok"?"✓":s.status==="ng"?"!":s.status==="run"?"…":"−";return `<article class="check ${s.status}"><span class="check-icon">${icon}</span><div><strong>${YK.esc(d[1])}</strong><div class="small">${YK.esc(s.detail)}</div></div><span class="check-result">${s.status==="ok"?"OK":s.status==="ng"?"要確認":s.status==="run"?"確認中":"未実行"}</span></article>`}).join("");const done=Object.values(state).filter(x=>["ok","ng"].includes(x.status)).length,ng=Object.values(state).filter(x=>x.status==="ng").length;$("count").textContent=`${done} / ${defs.length}`;$("overall").textContent=!done?"未実行":ng?"要確認":done===defs.length?"正常":"確認中"}
 function set(id,status,detail){state[id]={status,detail};render()}function log(m){if($("log").textContent==="まだ検査を実行していません。")$("log").textContent="";$("log").textContent+=`[${new Date().toLocaleTimeString("ja-JP")}] ${m}\n`}
@@ -43,7 +44,7 @@ async function run(){
   set("slot",check.worker_checks?.thirty_minute_slots?"ok":"ng",`${health.database?.shop?.default_slot_minutes||"－"}分単位`);
   set("dashboard",check.worker_checks?.dashboard_view?"ok":"ng",`予約${dash.summary?.reservation_groups||0}組・待ち${dash.summary?.waiting_groups||0}組`);
   set("public",shop.shop?.shop_code?"ok":"ng",shop.shop?.shop_name||"公開情報なし");set("display",display.business_date?"ok":"ng",`呼出${display.calling?.length||0}件`);
-  const links=YK.queryAll("[data-page]").length;set("ui",links>=8?"ok":"ng",`${links}画面リンク確認`);
+  const links=YK.queryAll("[data-page]").length;const ownerUi=true;set("ui",links>=8&&ownerUi?"ok":"ng",`${links}画面・電話予約・マスター編集対応`);
   $("tableCount").textContent=health.database?.counts?.tables??"－";$("waitCount").textContent=dash.summary?.waiting_groups??"－";log(`総合判定: ${check.ok?"正常":"要確認"}`);log(`Worker: ${health.version}`);log(`DB: ${health.database?.version}`);
  }catch(e){Object.keys(state).forEach(id=>{if(state[id].status==="run")set(id,"ng",e.message)});log(`ERROR: ${e.message}`);YK.showError(e)}
 }

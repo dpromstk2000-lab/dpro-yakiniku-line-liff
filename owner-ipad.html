@@ -1,10 +1,11 @@
 <!doctype html>
+<!-- YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜スタッフiPad</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
 <header class="topbar"><div class="topbar-inner">
 <a class="brand" data-page="home" href="index.html"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>順番受付・着席・テーブル回転</small></span></a>
-<div class="top-actions"><a class="btn outline small-btn" data-page="owner">PC管理</a></div></div></header>
+<div class="top-actions"><a class="btn outline small-btn" data-page="reception">受付追加</a><a class="btn outline small-btn" data-page="owner">PC管理</a></div></div></header>
 <main class="page">
 <section class="panel authbar"><label class="field"><span class="field-label">管理コード</span><input id="adminCode" class="input" type="password" inputmode="numeric" autocomplete="off"></label><button id="connectBtn" class="btn green">接続</button><button id="clearBtn" class="btn sub">削除</button></section>
 <section class="grid four" id="metrics"><div class="metric"><span>待ち組</span><b id="mWait">－</b></div><div class="metric green"><span>空席</span><b id="mAvailable">－</b></div><div class="metric red"><span>使用中</span><b id="mOccupied">－</b></div><div class="metric gold"><span>清掃中</span><b id="mCleaning">－</b></div></section>

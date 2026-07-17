@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜予約・受付確認</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
@@ -20,7 +21,7 @@ async function load(){
  $("reloadBtn").disabled=true;
  try{
   const identity=await YK.getIdentity();const [r,w]=await Promise.all([YK.api("/api/public/reservations/me",{identity:true}),YK.api("/api/public/wait/me",{identity:true})]);
-  $("profilePanel").innerHTML=`<div class="card-head"><div><h2>${YK.esc(r.customer?.customer_name||identity.displayName||"LINE利用者")} 様</h2><div class="small">${r.customer?`${YK.esc(r.customer.customer_code)}・${YK.esc(r.customer.phone)}`:"まだ顧客登録はありません"}</div></div><span class="chip green">LINE連携</span></div>`;
+  $("profilePanel").innerHTML=`<div class="card-head"><div><h2>${YK.esc(r.customer?.customer_name||identity.displayName||"LINE利用者")} 様</h2><div class="small">${r.customer?`${YK.esc(r.customer.customer_code)}・${YK.esc(r.customer.phone)}`:"まだ顧客登録はありません"}</div></div><span class="chip ${identity.verified?"green":"gold"}">${identity.verified?"LINE連携":"Web確認"}</span></div>${identity.verified?"":'<div class="identity-note">現在はLIFF未設定の確認用識別子で表示しています。本番店舗ではLINEログインへ切り替えます。</div>'}`;
   currentWait=w.active;
   $("waitPanel").innerHTML=currentWait?`<div class="queue-hero"><div class="small" style="color:#ead9d2">受付番号</div><div class="queue-number">${YK.esc(currentWait.ticket_code)}</div><div class="queue-wait">${YK.statusLabel(currentWait.status,"wait")}・約${currentWait.estimated_wait_min}～${currentWait.estimated_wait_max}分</div></div><div class="card-actions"><button class="btn green" id="arriveBtn">到着を連絡</button><button class="btn danger" id="waitCancelBtn">受付を取り消す</button></div>`:'<div class="empty">本日の有効な順番受付はありません。</div>';
   if(currentWait){$("arriveBtn").onclick=arrive;$("waitCancelBtn").onclick=cancelWait}

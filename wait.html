@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜順番受付</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
@@ -33,8 +34,24 @@ async function init(){
  try{
   const d=await YK.api("/api/public/shop");shop=d;$("brandName").textContent=d.shop.shop_name;
   $("seatPreference").innerHTML='<option value="any">どこでもよい</option>'+d.seating_areas.map(a=>`<option value="${a.seat_type}">${YK.esc(a.area_name)}</option>`).join("");
+  await prefillCustomer();
   await Promise.all([loadStatus(),loadMine()]);
  }catch(e){YK.showError(e)}
+}
+async function prefillCustomer(){
+ try{
+  const mine=await YK.api("/api/public/reservations/me",{identity:true});
+  if(!mine.customer)return;
+  const f=$("waitForm").elements;
+  if(!f.customer_name.value)f.customer_name.value=mine.customer.customer_name||"";
+  if(!f.phone.value)f.phone.value=mine.customer.phone||"";
+  if(f.child_chairs)f.child_chairs.value=String(mine.customer.child_chair_default||0);
+  if(mine.customer.preferred_seat_type&&mine.customer.preferred_seat_type!=="any"){
+    $("seatPreference").value=mine.customer.preferred_seat_type;
+  }
+  const n=document.createElement("div");n.className="notice good";n.innerHTML=`<strong>登録済み情報を呼び出しました</strong><div class="small">${YK.esc(mine.customer.customer_name)} 様・${YK.esc(mine.customer.phone)}</div>`;
+  $("waitForm").querySelector(".panel-title").insertAdjacentElement("afterend",n);
+ }catch(e){console.warn("顧客事前入力をスキップ",e)}
 }
 async function loadStatus(){
  const party=Number($("adults").value)+Number($("children").value)+Number($("infants").value);
