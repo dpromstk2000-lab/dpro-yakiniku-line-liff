@@ -229,3 +229,18 @@ tr:last-child td{border-bottom:0}
   .hours-row .weekday-label{grid-column:1/-1}
   .modal .table-board{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+
+/* STEP YAKINIKU-7 final brush-up */
+.analytics-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}
+.analytics-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.analytics-card{border:1px solid var(--line);border-radius:16px;background:#fff;padding:15px}
+.analytics-card span{display:block;color:var(--muted);font-size:14px;font-weight:800}
+.analytics-card b{display:block;font-size:27px;line-height:1.25;margin-top:3px}
+.chart-list{display:grid;gap:9px}.chart-row{display:grid;grid-template-columns:78px 1fr 58px;gap:10px;align-items:center}
+.chart-track{height:17px;border-radius:999px;background:#eee5dd;overflow:hidden}.chart-bar{height:100%;min-width:2px;border-radius:999px;background:linear-gradient(90deg,var(--red),var(--ember))}
+.chart-value{text-align:right;font-weight:850}.edit-banner{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid #c7d9e8;background:#edf5fb;border-radius:15px;padding:13px 15px;margin-top:14px}
+.closed-wait-list{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+.restore-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+@media(max-width:900px){.analytics-controls,.analytics-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.analytics-controls,.analytics-metrics{grid-template-columns:1fr}.chart-row{grid-template-columns:64px 1fr 50px}}

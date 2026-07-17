@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717 -->
+<!-- YAKINIKU-7-FINAL-BRUSHUP-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜日時予約</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
@@ -7,9 +7,9 @@
 <a class="brand" data-page="home" href="index.html"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>30分単位・空席連動</small></span></a>
 <div class="top-actions"><a class="btn outline small-btn" data-page="member">予約確認</a></div></div></header>
 <main class="page narrow">
-<section class="hero"><div class="hero-grid"><div><p class="eyebrow">TABLE RESERVATION</p><h1>日時を指定して予約</h1><p>人数・コース・席希望から、実際にご案内できる時間だけを表示します。</p></div><span class="hero-badge">30分単位</span></div></section>
+<section class="hero"><div class="hero-grid"><div><p class="eyebrow">TABLE RESERVATION</p><h1 id="pageTitle">日時を指定して予約</h1><p id="pageLead">人数・コース・席希望から、実際にご案内できる時間だけを表示します。</p></div><span class="hero-badge">30分単位</span></div></section>
 <div class="stepper"><div class="step active">1 日時・人数</div><div class="step">2 お客様情報</div><div class="step">3 予約完了</div></div>
-<form id="reserveForm">
+<div id="editBanner" class="edit-banner hidden"></div><form id="reserveForm">
 <section class="panel"><div class="panel-title"><div><h2>日時・人数</h2><div class="small">利用時間と清掃時間を含めて空席を判定します。</div></div></div>
 <div class="grid two"><label class="field"><span class="field-label">予約日</span><input class="input" id="reserveDate" name="date" type="date" required></label>
 <label class="field"><span class="field-label">コース</span><select class="select" id="courseId" name="course_id"><option value="">席のみ・標準時間</option></select></label></div>
@@ -39,7 +39,7 @@
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="config.js"></script><script src="common.js"></script>
 <script>
-const $=YK.byId,form=$("reserveForm");let shop=null,selectedSlot=null;
+const $=YK.byId,form=$("reserveForm");let shop=null,selectedSlot=null,editingReservation=null;const editingId=new URLSearchParams(location.search).get("reservation_id")||"";
 function options(max,start=0){return Array.from({length:max-start+1},(_,i)=>`<option value="${i+start}">${i+start}名</option>`).join("")}
 $("adults").innerHTML=options(20,1);$("adults").value="2";$("children").innerHTML=options(10);$("infants").innerHTML=options(10);
 $("childChairs").innerHTML=options(10);$("strollers").innerHTML=options(10);
@@ -51,9 +51,27 @@ async function init(){
   $("seatPreference").innerHTML='<option value="any">どこでもよい</option>'+d.seating_areas.map(a=>`<option value="${a.seat_type}">${YK.esc(a.area_name)}</option>`).join("");
   const q=new URLSearchParams(location.search);if(q.get("course_id"))$("courseId").value=q.get("course_id");
   await prefillCustomer();
+  if(editingId)await loadEditingReservation();
   await loadSlots();
  }catch(e){YK.showError(e)}
 }
+async function loadEditingReservation(){
+ try{
+  const mine=await YK.api("/api/public/reservations/me",{identity:true});
+  editingReservation=(mine.reservations||[]).find(row=>row.id===editingId)||null;
+  if(!editingReservation)throw new Error("変更対象の予約が見つかりません");
+  if(!["request","confirmed"].includes(editingReservation.status))throw new Error("この予約はLINEから変更できません");
+  $("pageTitle").textContent="予約内容を変更";$("pageLead").textContent="新しい日時・人数・コース・席希望を選び、予約内容を更新します。";
+  $("editBanner").classList.remove("hidden");$("editBanner").innerHTML=`<div><strong>${YK.esc(editingReservation.reservation_code)}を変更中</strong><div class="small">現在 ${YK.dateJp(editingReservation.start_at)}・${YK.partyText(editingReservation)}</div></div><a class="btn sub small-btn" href="${YK.carryQuery("member.html")}">変更をやめる</a>`;
+  $("reserveDate").value=editingReservation.reservation_date;
+  $("courseId").value=editingReservation.course?.id||"";
+  $("adults").value=String(editingReservation.adults||1);$("children").value=String(editingReservation.children||0);$("infants").value=String(editingReservation.infants||0);
+  $("seatPreference").value=editingReservation.seat_preference||"any";
+  const f=form.elements;f.purpose.value=editingReservation.purpose||"meal";f.allergy_notes.value=editingReservation.allergy_notes||"";f.child_chairs.value=String(editingReservation.child_chairs||0);f.stroller_count.value=String(editingReservation.stroller_count||0);f.customer_note.value=editingReservation.customer_note||"";
+  $("submitBtn").textContent="予約内容を変更";
+ }catch(error){YK.showError(error);throw error}
+}
+
 async function prefillCustomer(){
  try{
   const mine=await YK.api("/api/public/reservations/me",{identity:true});
@@ -75,11 +93,12 @@ async function loadSlots(){
  if(!party){$("slotList").innerHTML='<div class="empty">人数を選択してください。</div>';return}
  $("slotList").innerHTML='<div class="loading">空席を確認中…</div>';
  try{
-  const data=await YK.api("/api/public/reservation/slots",{query:{date:$("reserveDate").value,party_size:party,seat_preference:$("seatPreference").value,course_id:$("courseId").value}});
+  const data=await YK.api("/api/public/reservation/slots",{query:{date:$("reserveDate").value,party_size:party,seat_preference:$("seatPreference").value,course_id:$("courseId").value,reservation_id:editingId},identity:Boolean(editingId)});
   if(data.closed){$("slotList").innerHTML=`<div class="empty">${YK.esc(data.reason||"休業日です")}</div>`;return}
   const groups={};data.slots.forEach(s=>(groups[s.period_name]??=[]).push(s));
   $("slotList").className="slot-groups";$("slotList").innerHTML=Object.entries(groups).map(([name,slots])=>`<section class="slot-period"><h3>${YK.esc(name)}</h3><div class="slot-grid">${slots.map(s=>`<button type="button" class="slot ${s.available?"":"unavailable"}" data-start="${YK.esc(s.start_at)}" ${s.available?"":"disabled"}>${YK.esc(s.time)}</button>`).join("")}</div></section>`).join("")||'<div class="empty">予約可能な時間がありません。</div>';
   YK.queryAll(".slot",$("slotList")).forEach(b=>b.addEventListener("click",()=>{YK.queryAll(".slot.active").forEach(x=>x.classList.remove("active"));b.classList.add("active");selectedSlot=b.dataset.start;$("startAt").value=selectedSlot;YK.toast(`${b.textContent}を選択しました`,"good")}));
+  if(editingReservation&&!selectedSlot){const current=YK.queryAll(".slot",$("slotList")).find(b=>b.dataset.start===editingReservation.start_at);if(current){current.click()}}
  }catch(e){$("slotList").innerHTML=`<div class="notice bad">${YK.esc(e.message)}</div>`}
 }
 ["reserveDate","courseId","adults","children","infants","seatPreference"].forEach(id=>$(id).addEventListener("change",loadSlots));
@@ -90,8 +109,9 @@ form.addEventListener("submit",async e=>{
  try{
   data.adults=YK.toInt(data.adults);data.children=YK.toInt(data.children);data.infants=YK.toInt(data.infants);data.child_chairs=YK.toInt(data.child_chairs);data.stroller_count=YK.toInt(data.stroller_count);
   data.demo_view=YK.demoView;
-  const res=await YK.api("/api/public/reservations",{method:"POST",body:data,identity:true,demo:true});
-  const r=res.reservation;$("result").classList.remove("hidden");$("result").innerHTML=`<div class="notice good"><strong>${res.dry_run?"デモ予約を確認しました":"予約を受け付けました"}</strong></div>
+  const endpoint=editingId?`/api/public/reservations/${editingId}`:"/api/public/reservations";
+  const res=await YK.api(endpoint,{method:editingId?"PATCH":"POST",body:data,identity:true,demo:true});
+  const r=res.reservation;$("result").classList.remove("hidden");$("result").innerHTML=`<div class="notice good"><strong>${res.dry_run?"デモ内容を確認しました":editingId?"予約内容を変更しました":"予約を受け付けました"}</strong></div>
   <h2>${YK.esc(r.reservation_code)}</h2><dl class="kv"><dt>状態</dt><dd>${YK.statusChip(r.status)}</dd><dt>来店日時</dt><dd>${YK.dateJp(r.start_at)}</dd><dt>人数</dt><dd>${YK.partyText(r)}</dd><dt>確認方法</dt><dd>${res.confirmation_type==="approval_required"?"店舗確認後に確定":"予約確定"}</dd></dl>
   <a class="btn block" style="margin-top:14px" href="${YK.carryQuery("member.html")}">予約状況を確認</a>`;$("result").scrollIntoView({behavior:"smooth"});
  }catch(e){YK.showError(e)}finally{YK.setBusy(btn,false)}

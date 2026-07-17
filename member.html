@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717 -->
+<!-- YAKINIKU-7-FINAL-BRUSHUP-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜予約・受付確認</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
@@ -25,7 +25,7 @@ async function load(){
   currentWait=w.active;
   $("waitPanel").innerHTML=currentWait?`<div class="queue-hero"><div class="small" style="color:#ead9d2">受付番号</div><div class="queue-number">${YK.esc(currentWait.ticket_code)}</div><div class="queue-wait">${YK.statusLabel(currentWait.status,"wait")}・約${currentWait.estimated_wait_min}～${currentWait.estimated_wait_max}分</div></div><div class="card-actions"><button class="btn green" id="arriveBtn">到着を連絡</button><button class="btn danger" id="waitCancelBtn">受付を取り消す</button></div>`:'<div class="empty">本日の有効な順番受付はありません。</div>';
   if(currentWait){$("arriveBtn").onclick=arrive;$("waitCancelBtn").onclick=cancelWait}
-  const rows=r.reservations||[];$("reservationList").innerHTML=rows.length?`<div class="list">${rows.map(x=>`<article class="card"><div class="card-head"><div><h3>${YK.dateJp(x.start_at)}</h3><div class="small">${YK.esc(x.reservation_code)}</div></div>${YK.statusChip(x.status)}</div><div class="card-meta"><span>${YK.partyText(x)}</span><span>${YK.seatLabel(x.seat_preference)}</span><span>${YK.esc(x.course?.course_name||"席のみ")}</span></div>${["request","confirmed","checked_in","arrived"].includes(x.status)?`<div class="card-actions"><button class="btn danger small-btn" data-cancel-reservation="${x.id}">キャンセル</button></div>`:""}</article>`).join("")}</div>`:'<div class="empty">予約履歴はありません。</div>';
+  const rows=r.reservations||[];$("reservationList").innerHTML=rows.length?`<div class="list">${rows.map(x=>`<article class="card"><div class="card-head"><div><h3>${YK.dateJp(x.start_at)}</h3><div class="small">${YK.esc(x.reservation_code)}</div></div>${YK.statusChip(x.status)}</div><div class="card-meta"><span>${YK.partyText(x)}</span><span>${YK.seatLabel(x.seat_preference)}</span><span>${YK.esc(x.course?.course_name||"席のみ")}</span></div>${["request","confirmed"].includes(x.status)?`<div class="card-actions"><a class="btn small-btn" href="${YK.carryQuery("reserve.html",{reservation_id:x.id})}">予約内容を変更</a><button class="btn danger small-btn" data-cancel-reservation="${x.id}">キャンセル</button></div>`:["checked_in","arrived"].includes(x.status)?`<div class="card-actions"><button class="btn danger small-btn" data-cancel-reservation="${x.id}">キャンセル</button></div>`:""}</article>`).join("")}</div>`:'<div class="empty">予約履歴はありません。</div>';
   YK.queryAll("[data-cancel-reservation]").forEach(b=>b.onclick=()=>cancelReservation(b.dataset.cancelReservation));
  }catch(e){YK.showError(e);$("reservationList").innerHTML=`<div class="notice bad">${YK.esc(e.message)}</div>`}finally{$("reloadBtn").disabled=false}
 }
