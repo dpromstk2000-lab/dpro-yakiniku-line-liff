@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- YAKINIKU-7-FINAL-BRUSHUP-20260717 -->
+<!-- YAKINIKU-7-R1-ASSIGNMENT-UPSERT-CHECK-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜システム・運用チェック</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
@@ -7,7 +7,7 @@
 <a class="brand" data-page="home" href="index.html"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>営業前一括検査・運用テスト</small></span></a>
 <div class="top-actions"><a class="btn outline small-btn" data-page="owner">PC管理画面</a></div></div></header>
 <main class="page">
-<section class="hero"><div class="hero-grid"><div><p class="eyebrow">SYSTEM & OPERATION CHECK</p><h1>営業前確認と、実際の流れを一括検査。</h1><p>API・データベースの読取確認に加え、予約客と順番受付客の到着・着席・会計・退店・清掃まで自動テストします。</p></div><span class="hero-badge">STEP YAKINIKU-7</span></div></section>
+<section class="hero"><div class="hero-grid"><div><p class="eyebrow">SYSTEM & OPERATION CHECK</p><h1>営業前確認と、実際の流れを一括検査。</h1><p>API・データベースの読取確認に加え、予約客と順番受付客の到着・着席・会計・退店・清掃まで自動テストします。</p></div><span class="hero-badge">STEP YAKINIKU-7-R1</span></div></section>
 
 <section class="panel authbar"><label class="field"><span class="field-label">管理コード</span><input id="adminCode" class="input" type="password" inputmode="numeric" autocomplete="off"></label><button id="runBtn" class="btn green">一括チェック</button><button id="clearBtn" class="btn sub">削除</button></section>
 
@@ -64,7 +64,7 @@ const operationDefs = [
   ["guard","デモ店舗・本番保護","デモ店舗だけで実行できることを確認"],
   ["prepare","デモ初期化","予約・受付・卓状態を初期状態へ復元"],
   ["reservation","予約テスト対象","有効なデモ予約を取得"],
-  ["reservation_change","予約内容の変更","人数変更と席再割当を確認"],
+  ["reservation_change","予約内容の変更","同一テーブルを含む人数変更・席再割当を確認"],
   ["reservation_arrive","予約客の到着","予約確定から到着済みへ更新"],
   ["reservation_seat","予約客の着席","空席へ案内して食事中を開始"],
   ["reservation_payment","予約客の会計","食事中から会計中へ更新"],
@@ -204,7 +204,7 @@ async function run() {
       YK.adminApi("/api/admin/phone-normalize-check"),
       YK.adminApi("/api/admin/analytics",{query:{days:30}})
     ]);
-    setCheck("api", health.ok && health.version.includes("YAKINIKU-6") ? "ok" : "ng", `${health.version}・${health.elapsed_ms}ms`);
+    setCheck("api", health.ok && health.version.includes("YAKINIKU-7") ? "ok" : "ng", `${health.version}・${health.elapsed_ms}ms`);
     setCheck("db", health.database?.ok ? "ok" : "ng", health.database?.version || "DB確認不可");
     setCheck("shop", health.production_guard ? "ok" : "ng", `${health.database?.shop?.shop_name || ""}・本番保護 ${health.production_guard ? "ON" : "OFF"}`);
     const timeIsHalfHour=(value)=>value==null||value===""||/^([01]\d|2[0-3]):(00|30)(?::00)?$/.test(String(value));
