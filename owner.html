@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717 -->
+<!-- YAKINIKU-6-R1-THIRTY-MINUTE-TIME-SETTINGS-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜オーナーPC管理</title><link rel="stylesheet" href="yakiniku.css"></head><body>
 <header class="topbar"><div class="topbar-inner"><a class="brand" data-page="home"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>予約・順番・顧客・店舗設定</small></span></a>
@@ -118,10 +118,50 @@ $("shopSettingsForm").onsubmit=async e=>{e.preventDefault();if(!YK.assertWritabl
 $("systemSettingsForm").onsubmit=async e=>{e.preventDefault();if(!YK.assertWritable())return;const d=YK.formObject(e.currentTarget);["advance_booking_days","reservation_lead_minutes","max_party_size","large_party_threshold","default_duration_minutes","default_cleaning_minutes","queue_max_groups","queue_call_grace_minutes"].forEach(k=>d[k]=YK.toInt(d[k]));try{await YK.adminApi("/api/admin/settings",{method:"PATCH",body:d});YK.toast("運用設定を保存しました","good");loadSettings()}catch(e){YK.showError(e)}};
 
 const dayNames=["日","月","火","水","木","金","土"];
+function halfHourTimes(){
+  const values=[];
+  for(let hour=0;hour<24;hour++){
+    values.push(`${String(hour).padStart(2,"0")}:00`);
+    values.push(`${String(hour).padStart(2,"0")}:30`);
+  }
+  return values;
+}
+function timeOptions(selected="",allowEmpty=false){
+  const normalized=String(selected||"").slice(0,5);
+  return `${allowEmpty?'<option value="">未設定</option>':""}${halfHourTimes().map(value=>`<option value="${value}" ${value===normalized?"selected":""}>${value}</option>`).join("")}`;
+}
+function isHalfHour(value){
+  return /^([01]\d|2[0-3]):(00|30)$/.test(String(value||""));
+}
 function renderHours(){const rows=settingsData.business_hours.map(x=>({...x}));$("hoursEditor").innerHTML=rows.map((r,i)=>hoursRow(r,i)).join("")}
-function hoursRow(r,i){return `<div class="hours-row" data-hours-row><div class="weekday-label"><span class="field-label">曜日</span><select class="select" data-h="weekday">${dayNames.map((d,n)=>`<option value="${n}" ${Number(r.weekday)===n?"selected":""}>${d}</option>`).join("")}</select></div><label class="field period-name"><span class="field-label">区分名</span><input class="input" data-h="period_name" value="${YK.esc(r.period_name||"営業時間")}"></label><label class="field"><span class="field-label">開店</span><input class="input" type="time" data-h="open_time" value="${String(r.open_time||"").slice(0,5)}"></label><label class="field"><span class="field-label">閉店</span><input class="input" type="time" data-h="close_time" value="${String(r.close_time||"").slice(0,5)}"></label><label class="field last-time"><span class="field-label">最終受付</span><input class="input" type="time" data-h="last_reception_time" value="${String(r.last_reception_time||"").slice(0,5)}"></label><div><label class="close-cell"><input type="checkbox" data-h="is_closed" ${r.is_closed?"checked":""}> 休業</label><button class="btn danger small-btn" type="button" onclick="this.closest('[data-hours-row]').remove()">削除</button></div></div>`}
+function hoursRow(r,i){return `<div class="hours-row" data-hours-row>
+<div class="weekday-label"><span class="field-label">曜日</span><select class="select" data-h="weekday">${dayNames.map((d,n)=>`<option value="${n}" ${Number(r.weekday)===n?"selected":""}>${d}</option>`).join("")}</select></div>
+<label class="field period-name"><span class="field-label">区分名</span><input class="input" data-h="period_name" value="${YK.esc(r.period_name||"営業時間")}"></label>
+<label class="field"><span class="field-label">開店</span><select class="select" data-h="open_time">${timeOptions(r.open_time||"17:00")}</select></label>
+<label class="field"><span class="field-label">閉店</span><select class="select" data-h="close_time">${timeOptions(r.close_time||"22:00")}</select></label>
+<label class="field last-time"><span class="field-label">最終受付</span><select class="select" data-h="last_reception_time">${timeOptions(r.last_reception_time||r.close_time||"21:00")}</select></label>
+<div><label class="close-cell"><input type="checkbox" data-h="is_closed" ${r.is_closed?"checked":""}> 休業</label><button class="btn danger small-btn" type="button" onclick="this.closest('[data-hours-row]').remove()">削除</button></div>
+</div>`}
 $("addHoursRow").onclick=()=>{$("hoursEditor").insertAdjacentHTML("beforeend",hoursRow({weekday:1,period_name:"営業時間",open_time:"17:00",close_time:"22:00",last_reception_time:"21:00",is_closed:false},Date.now()))};
-$("saveHoursBtn").onclick=async()=>{if(!YK.assertWritable())return;const periods=YK.queryAll("[data-hours-row]").map((row,i)=>({weekday:YK.toInt(YK.query('[data-h="weekday"]',row).value),period_code:`period_${i+1}`,period_name:YK.query('[data-h="period_name"]',row).value,open_time:YK.query('[data-h="open_time"]',row).value,close_time:YK.query('[data-h="close_time"]',row).value,last_reception_time:YK.query('[data-h="last_reception_time"]',row).value,is_closed:YK.query('[data-h="is_closed"]',row).checked,sort_order:i*10}));try{await YK.adminApi("/api/admin/business-hours",{method:"PUT",body:{periods}});YK.toast("営業時間を保存しました","good");loadSettings()}catch(e){YK.showError(e)}};
+$("saveHoursBtn").onclick=async()=>{
+ if(!YK.assertWritable())return;
+ const periods=YK.queryAll("[data-hours-row]").map((row,i)=>({
+  weekday:YK.toInt(YK.query('[data-h="weekday"]',row).value),
+  period_code:`period_${i+1}`,
+  period_name:YK.query('[data-h="period_name"]',row).value,
+  open_time:YK.query('[data-h="open_time"]',row).value,
+  close_time:YK.query('[data-h="close_time"]',row).value,
+  last_reception_time:YK.query('[data-h="last_reception_time"]',row).value,
+  is_closed:YK.query('[data-h="is_closed"]',row).checked,
+  sort_order:i*10
+ }));
+ const invalid=periods.find(p=>!p.is_closed&&(!isHalfHour(p.open_time)||!isHalfHour(p.close_time)||!isHalfHour(p.last_reception_time)));
+ if(invalid){YK.toast("営業時間は00分または30分で選択してください","bad");return}
+ try{
+  await YK.adminApi("/api/admin/business-hours",{method:"PUT",body:{periods}});
+  YK.toast("営業時間を30分単位で保存しました","good");loadSettings()
+ }catch(e){YK.showError(e)}
+};
 
 function renderTableMaster(){$("tableMaster").innerHTML=settingsData.tables.map(t=>`<div class="master-row"><div class="master-main"><strong>${YK.esc(t.table_name)}</strong><div class="master-meta"><span>${YK.esc(t.table_code)}</span><span>${YK.seatLabel(t.seat_type)}</span><span>${t.min_seats}～${t.max_seats}名</span><span>${t.join_group_code?`連結 ${YK.esc(t.join_group_code)}`:"単独"}</span>${t.is_active?"":'<span class="chip red">停止中</span>'}</div></div><div class="master-actions"><button class="btn sub small-btn" onclick="editTable('${t.id}')">編集</button>${t.is_active?`<button class="btn danger small-btn" onclick="deactivateEntity('tables','${t.id}','${YK.esc(t.table_name)}')">停止</button>`:""}</div></div>`).join("")}
 function editTable(id=""){const t=settingsData.tables.find(x=>x.id===id)||{};const modal=YK.openModal(`<form id="entityForm"><div class="grid two"><label class="field"><span class="field-label">テーブルコード</span><input class="input" name="table_code" value="${YK.esc(t.table_code||"")}" required></label><label class="field"><span class="field-label">テーブル名</span><input class="input" name="table_name" value="${YK.esc(t.table_name||"")}" required></label></div><div class="grid three" style="margin-top:12px"><label class="field"><span class="field-label">エリア</span><select class="select" name="area_id">${settingsData.seating_areas.map(a=>`<option value="${a.id}" ${t.area_id===a.id?"selected":""}>${YK.esc(a.area_name)}</option>`).join("")}</select></label><label class="field"><span class="field-label">席種</span><select class="select" name="seat_type">${Object.entries(YK.seatLabels).filter(([k])=>k!=="any").map(([k,v])=>`<option value="${k}" ${t.seat_type===k?"selected":""}>${v}</option>`).join("")}</select></label><label class="field"><span class="field-label">連結グループ</span><input class="input" name="join_group_code" value="${YK.esc(t.join_group_code||"")}"></label></div><div class="grid three" style="margin-top:12px"><label class="field"><span class="field-label">最小人数</span><input class="input" type="number" name="min_seats" value="${t.min_seats||1}" min="1"></label><label class="field"><span class="field-label">最大人数</span><input class="input" type="number" name="max_seats" value="${t.max_seats||4}" min="1"></label><label class="field"><span class="field-label">表示順</span><input class="input" type="number" name="sort_order" value="${t.sort_order||0}"></label></div><div class="grid three" style="margin-top:12px"><label><input type="checkbox" name="child_chair_available" ${t.child_chair_available!==false?"checked":""}> 子ども椅子</label><label><input type="checkbox" name="wheelchair_accessible" ${t.wheelchair_accessible?"checked":""}> 車椅子対応</label><label><input type="checkbox" name="is_private" ${t.is_private?"checked":""}> 個室</label></div><button class="btn block" style="margin-top:14px">保存</button></form>`,{title:id?"テーブルを編集":"テーブルを追加"});YK.query("#entityForm",modal).onsubmit=e=>saveEntity(e,modal,"tables",id,["min_seats","max_seats","sort_order"])}
@@ -130,8 +170,23 @@ function editCourse(id=""){const c=settingsData.courses.find(x=>x.id===id)||{};c
 function renderStaffMaster(){$("staffMaster").innerHTML=settingsData.staff.map(s=>`<div class="master-row"><div class="master-main"><strong>${YK.esc(s.staff_name)}</strong><div class="master-meta"><span>${YK.esc(s.staff_code)}</span><span>${YK.esc(s.role)}</span><span>${YK.esc(s.phone||"")}</span>${s.is_active?"":'<span class="chip red">停止中</span>'}</div></div><div class="master-actions"><button class="btn sub small-btn" onclick="editStaff('${s.id}')">編集</button>${s.is_active?`<button class="btn danger small-btn" onclick="deactivateEntity('staff','${s.id}','${YK.esc(s.staff_name)}')">停止</button>`:""}</div></div>`).join("")}
 function editStaff(id=""){const s=settingsData.staff.find(x=>x.id===id)||{};const modal=YK.openModal(`<form id="entityForm"><div class="grid two"><label class="field"><span class="field-label">スタッフコード</span><input class="input" name="staff_code" value="${YK.esc(s.staff_code||"")}" required></label><label class="field"><span class="field-label">スタッフ名</span><input class="input" name="staff_name" value="${YK.esc(s.staff_name||"")}" required></label></div><div class="grid three" style="margin-top:12px"><label class="field"><span class="field-label">役割</span><select class="select" name="role">${["owner","manager","reception","hall","staff"].map(v=>`<option value="${v}" ${s.role===v?"selected":""}>${v}</option>`).join("")}</select></label><label class="field"><span class="field-label">電話番号</span><input class="input" name="phone" value="${YK.esc(s.phone||"")}"></label><label class="field"><span class="field-label">表示順</span><input class="input" type="number" name="sort_order" value="${s.sort_order||0}"></label></div><button class="btn block" style="margin-top:14px">保存</button></form>`,{title:id?"スタッフを編集":"スタッフを追加"});YK.query("#entityForm",modal).onsubmit=e=>saveEntity(e,modal,"staff",id,["sort_order"])}
 function renderSpecialMaster(){$("specialMaster").innerHTML=settingsData.special_dates.length?settingsData.special_dates.map(s=>`<div class="master-row"><div class="master-main"><strong>${YK.dateOnlyJp(s.target_date)}　${YK.esc(s.name||"特別設定")}</strong><div class="master-meta"><span>${s.is_closed?"臨時休業":`${String(s.open_time).slice(0,5)}～${String(s.close_time).slice(0,5)}`}</span><span>${YK.esc(s.note||"")}</span></div></div><div class="master-actions"><button class="btn sub small-btn" onclick="editSpecial('${s.id}')">編集</button><button class="btn danger small-btn" onclick="deleteSpecial('${s.id}')">削除</button></div></div>`).join(""):'<div class="empty">臨時営業・休業の登録はありません。</div>'}
-function editSpecial(id=""){const s=settingsData.special_dates.find(x=>x.id===id)||{};const modal=YK.openModal(`<form id="entityForm"><div class="grid two"><label class="field"><span class="field-label">対象日</span><input class="input" type="date" name="target_date" value="${s.target_date||YK.todayJst()}" required></label><label class="field"><span class="field-label">名称</span><input class="input" name="name" value="${YK.esc(s.name||"臨時設定")}"></label></div><label style="display:block;margin-top:12px"><input type="checkbox" name="is_closed" ${s.is_closed?"checked":""}> 臨時休業</label><div class="grid three" style="margin-top:12px"><label class="field"><span class="field-label">開店</span><input class="input" type="time" name="open_time" value="${String(s.open_time||"17:00").slice(0,5)}"></label><label class="field"><span class="field-label">閉店</span><input class="input" type="time" name="close_time" value="${String(s.close_time||"22:00").slice(0,5)}"></label><label class="field"><span class="field-label">最終受付</span><input class="input" type="time" name="last_reception_time" value="${String(s.last_reception_time||"21:00").slice(0,5)}"></label></div><label class="field" style="margin-top:12px"><span class="field-label">メモ</span><input class="input" name="note" value="${YK.esc(s.note||"")}"></label><button class="btn block" style="margin-top:14px">保存</button></form>`,{title:id?"臨時設定を編集":"臨時設定を追加"});YK.query("#entityForm",modal).onsubmit=e=>saveEntity(e,modal,"special-dates",id,[])}
-async function saveEntity(e,modal,entity,id,numbers){e.preventDefault();if(!YK.assertWritable())return;const d=YK.formObject(e.currentTarget);numbers.forEach(k=>{if(d[k]!==""&&d[k]!==undefined)d[k]=YK.toInt(d[k])});if(entity==="courses"&&d.price_per_person==="")d.price_per_person=null;if(entity==="special-dates"&&d.is_closed){d.open_time=null;d.close_time=null;d.last_reception_time=null}try{await YK.adminApi(`/api/admin/${entity}${id?`/${id}`:""}`,{method:id?"PATCH":"POST",body:d});modal.remove();YK.toast("保存しました","good");loadSettings()}catch(err){YK.showError(err)}}
+function editSpecial(id=""){const s=settingsData.special_dates.find(x=>x.id===id)||{};const modal=YK.openModal(`<form id="entityForm"><div class="grid two"><label class="field"><span class="field-label">対象日</span><input class="input" type="date" name="target_date" value="${s.target_date||YK.todayJst()}" required></label><label class="field"><span class="field-label">名称</span><input class="input" name="name" value="${YK.esc(s.name||"臨時設定")}"></label></div><label style="display:block;margin-top:12px"><input type="checkbox" name="is_closed" ${s.is_closed?"checked":""}> 臨時休業</label><div class="grid three" style="margin-top:12px"><label class="field"><span class="field-label">開店</span><select class="select" name="open_time">${timeOptions(s.open_time||"17:00")}</select></label><label class="field"><span class="field-label">閉店</span><select class="select" name="close_time">${timeOptions(s.close_time||"22:00")}</select></label><label class="field"><span class="field-label">最終受付</span><select class="select" name="last_reception_time">${timeOptions(s.last_reception_time||"21:00")}</select></label></div><label class="field" style="margin-top:12px"><span class="field-label">メモ</span><input class="input" name="note" value="${YK.esc(s.note||"")}"></label><button class="btn block" style="margin-top:14px">保存</button></form>`,{title:id?"臨時設定を編集":"臨時設定を追加"});YK.query("#entityForm",modal).onsubmit=e=>saveEntity(e,modal,"special-dates",id,[])}
+async function saveEntity(e,modal,entity,id,numbers){
+ e.preventDefault();if(!YK.assertWritable())return;
+ const d=YK.formObject(e.currentTarget);
+ numbers.forEach(k=>{if(d[k]!==""&&d[k]!==undefined)d[k]=YK.toInt(d[k])});
+ if(entity==="courses"&&d.price_per_person==="")d.price_per_person=null;
+ if(entity==="special-dates"){
+  if(d.is_closed){d.open_time=null;d.close_time=null;d.last_reception_time=null}
+  else if(!isHalfHour(d.open_time)||!isHalfHour(d.close_time)||!isHalfHour(d.last_reception_time)){
+   YK.toast("臨時営業時間は00分または30分で選択してください","bad");return;
+  }
+ }
+ try{
+  await YK.adminApi(`/api/admin/${entity}${id?`/${id}`:""}`,{method:id?"PATCH":"POST",body:d});
+  modal.remove();YK.toast("保存しました","good");loadSettings()
+ }catch(err){YK.showError(err)}
+}
 async function deactivateEntity(entity,id,name){if(!YK.assertWritable())return;if(!confirm(`${name}を停止しますか？`))return;try{await YK.adminApi(`/api/admin/${entity}/${id}`,{method:"DELETE"});YK.toast("停止しました","good");loadSettings()}catch(e){YK.showError(e)}}
 async function deleteSpecial(id){if(!YK.assertWritable())return;if(!confirm("この臨時設定を削除しますか？"))return;try{await YK.adminApi(`/api/admin/special-dates/${id}`,{method:"DELETE"});YK.toast("削除しました","good");loadSettings()}catch(e){YK.showError(e)}}
 

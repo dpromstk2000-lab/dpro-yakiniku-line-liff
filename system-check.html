@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- YAKINIKU-6-SYSTEM-OPERATION-CHECK-20260717 -->
+<!-- YAKINIKU-6-R1-SYSTEM-THIRTY-MINUTE-TIME-CHECK-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜システム・運用チェック</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
@@ -7,7 +7,7 @@
 <a class="brand" data-page="home" href="index.html"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>営業前一括検査・運用テスト</small></span></a>
 <div class="top-actions"><a class="btn outline small-btn" data-page="owner">PC管理画面</a></div></div></header>
 <main class="page">
-<section class="hero"><div class="hero-grid"><div><p class="eyebrow">SYSTEM & OPERATION CHECK</p><h1>営業前確認と、実際の流れを一括検査。</h1><p>API・データベースの読取確認に加え、予約客と順番受付客の到着・着席・会計・退店・清掃まで自動テストします。</p></div><span class="hero-badge">STEP YAKINIKU-6</span></div></section>
+<section class="hero"><div class="hero-grid"><div><p class="eyebrow">SYSTEM & OPERATION CHECK</p><h1>営業前確認と、実際の流れを一括検査。</h1><p>API・データベースの読取確認に加え、予約客と順番受付客の到着・着席・会計・退店・清掃まで自動テストします。</p></div><span class="hero-badge">STEP YAKINIKU-6-R1</span></div></section>
 
 <section class="panel authbar"><label class="field"><span class="field-label">管理コード</span><input id="adminCode" class="input" type="password" inputmode="numeric" autocomplete="off"></label><button id="runBtn" class="btn green">一括チェック</button><button id="clearBtn" class="btn sub">削除</button></section>
 
@@ -46,7 +46,7 @@ const defs = [
   ["api","Worker API","Worker versionと応答"],
   ["db","Supabase接続","DB system-check"],
   ["shop","店舗設定","店舗・本番保護"],
-  ["hours","営業時間","曜日別営業時間"],
+  ["hours","営業時間（30分単位）","開店・閉店・最終受付"],
   ["tables","テーブル管理","席マスター・重複ガード"],
   ["queue","順番受付","待ち時間RPC"],
   ["phone","電話番号正規化","全角・+81同一判定"],
@@ -156,13 +156,13 @@ async function setReservationArrived(reservation) {
   let current = reservation;
   if (current.status === "request") {
     const confirmed = await YK.adminApi(`/api/admin/reservations/${current.id}/status`, {
-      method:"PATCH", body:{ status:"confirmed", note:"STEP YAKINIKU-6 運用テスト" }
+      method:"PATCH", body:{ status:"confirmed", note:"STEP YAKINIKU-6-R1 運用テスト" }
     });
     current = confirmed.reservation;
   }
   if (["confirmed","checked_in"].includes(current.status)) {
     const arrived = await YK.adminApi(`/api/admin/reservations/${current.id}/status`, {
-      method:"PATCH", body:{ status:"arrived", note:"STEP YAKINIKU-6 運用テスト" }
+      method:"PATCH", body:{ status:"arrived", note:"STEP YAKINIKU-6-R1 運用テスト" }
     });
     current = arrived.reservation;
   }
@@ -201,7 +201,11 @@ async function run() {
     setCheck("api", health.ok && health.version.includes("YAKINIKU-6") ? "ok" : "ng", `${health.version}・${health.elapsed_ms}ms`);
     setCheck("db", health.database?.ok ? "ok" : "ng", health.database?.version || "DB確認不可");
     setCheck("shop", health.production_guard ? "ok" : "ng", `${health.database?.shop?.shop_name || ""}・本番保護 ${health.production_guard ? "ON" : "OFF"}`);
-    setCheck("hours", (shop.business_hours || []).length >= 7 ? "ok" : "ng", `${shop.business_hours?.length || 0}件登録`);
+    const timeIsHalfHour=(value)=>value==null||value===""||/^([01]\d|2[0-3]):(00|30)(?::00)?$/.test(String(value));
+    const businessRows=shop.business_hours||[];
+    const specialRows=shop.special_dates||[];
+    const hoursValid=businessRows.length>=7&&businessRows.every(row=>row.is_closed||(timeIsHalfHour(row.open_time)&&timeIsHalfHour(row.close_time)&&timeIsHalfHour(row.last_reception_time)))&&specialRows.every(row=>row.is_closed||(timeIsHalfHour(row.open_time)&&timeIsHalfHour(row.close_time)&&timeIsHalfHour(row.last_reception_time)));
+    setCheck("hours",hoursValid?"ok":"ng",hoursValid?`${businessRows.length}件・全時刻30分単位`:"00分・30分以外の設定があります");
     setCheck("tables", check.worker_checks?.table_master && health.database?.features?.table_overlap_guard ? "ok" : "ng", `${health.database?.counts?.tables || 0}卓・重複防止`);
     setCheck("queue", check.worker_checks?.wait_estimate_rpc ? "ok" : "ng", check.wait_estimate?.display || "待ち時間確認不可");
     setCheck("phone", phone.ok ? "ok" : "ng", phone.ok ? "5形式を同一判定" : "要確認");
@@ -277,7 +281,7 @@ async function runOperationTest() {
           source_id:arrivedReservation.id,
           table_ids:[table.id],
           is_demo:true,
-          note:"STEP YAKINIKU-6 予約運用テスト"
+          note:"STEP YAKINIKU-6-R1 予約運用テスト"
         }
       });
       return {
@@ -330,7 +334,7 @@ async function runOperationTest() {
 
     const arrivedWait = await operationStep("wait_arrive", async () => {
       const result = await YK.adminApi(`/api/admin/wait/${calledWait.id}/status`, {
-        method:"PATCH", body:{ status:"arrived", note:"STEP YAKINIKU-6 運用テスト" }
+        method:"PATCH", body:{ status:"arrived", note:"STEP YAKINIKU-6-R1 運用テスト" }
       });
       return { value:result.wait_entry, detail:`${result.wait_entry.ticket_code}を到着済みに更新` };
     });
@@ -346,7 +350,7 @@ async function runOperationTest() {
           source_id:arrivedWait.id,
           table_ids:[table.id],
           is_demo:true,
-          note:"STEP YAKINIKU-6 順番受付運用テスト"
+          note:"STEP YAKINIKU-6-R1 順番受付運用テスト"
         }
       });
       return {
