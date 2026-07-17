@@ -1,52 +1,427 @@
 <!doctype html>
-<!-- YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717 -->
+<!-- YAKINIKU-6-SYSTEM-OPERATION-CHECK-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜システムチェック</title>
+<meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜システム・運用チェック</title>
 <link rel="stylesheet" href="yakiniku.css"></head><body>
 <header class="topbar"><div class="topbar-inner">
-<a class="brand" data-page="home" href="index.html"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>営業前一括検査</small></span></a>
+<a class="brand" data-page="home" href="index.html"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>営業前一括検査・運用テスト</small></span></a>
 <div class="top-actions"><a class="btn outline small-btn" data-page="owner">PC管理画面</a></div></div></header>
 <main class="page">
-<section class="hero"><div class="hero-grid"><div><p class="eyebrow">SYSTEM CHECK</p><h1>営業前に、まとめて確認。</h1><p>API・データベース・予約・順番受付・テーブル・電話番号正規化・各画面を検査します。</p></div><span class="hero-badge">STEP YAKINIKU-5</span></div></section>
+<section class="hero"><div class="hero-grid"><div><p class="eyebrow">SYSTEM & OPERATION CHECK</p><h1>営業前確認と、実際の流れを一括検査。</h1><p>API・データベースの読取確認に加え、予約客と順番受付客の到着・着席・会計・退店・清掃まで自動テストします。</p></div><span class="hero-badge">STEP YAKINIKU-6</span></div></section>
+
 <section class="panel authbar"><label class="field"><span class="field-label">管理コード</span><input id="adminCode" class="input" type="password" inputmode="numeric" autocomplete="off"></label><button id="runBtn" class="btn green">一括チェック</button><button id="clearBtn" class="btn sub">削除</button></section>
-<section class="grid four"><div class="metric"><span>総合判定</span><b id="overall">未実行</b></div><div class="metric"><span>チェック</span><b id="count">0 / 12</b></div><div class="metric"><span>テーブル</span><b id="tableCount">－</b></div><div class="metric"><span>順番待ち</span><b id="waitCount">－</b></div></section>
-<section class="panel"><div class="panel-title"><div><h2>自動チェック</h2><div class="small">読み取り確認のみで、登録データは変更しません。</div></div><button id="rerunBtn" class="btn sub">再チェック</button></div><div id="checks" class="check-grid"></div></section>
-<section class="panel"><div class="panel-title"><div><h2>営業デモ準備</h2><div class="small">デモ店舗の予約・順番受付・卓状況を営業確認用の日付へ戻します。</div></div><button id="prepareBtn" class="btn gold">デモデータを準備</button></div><div class="notice">デモ店舗専用です。本番店舗ではWorkerが拒否します。</div><div id="prepareResult" class="small" style="margin-top:10px">未実行</div></section>
+
+<section class="grid four">
+<div class="metric"><span>システム判定</span><b id="overall">未実行</b></div>
+<div class="metric"><span>システム項目</span><b id="count">0 / 12</b></div>
+<div class="metric"><span>運用テスト</span><b id="operationOverall">未実行</b></div>
+<div class="metric"><span>運用項目</span><b id="operationCount">0 / 14</b></div>
+</section>
+
+<section class="panel"><div class="panel-title"><div><h2>システム自動チェック</h2><div class="small">読み取り確認のみで、登録データは変更しません。</div></div><button id="rerunBtn" class="btn sub">再チェック</button></div><div id="checks" class="check-grid"></div></section>
+
+<section class="panel"><div class="panel-title"><div><h2>デモ運用一括テスト</h2><div class="small">予約客と順番受付客の実運用をテストし、終了時にデモ初期状態へ戻します。</div></div><button id="operationBtn" class="btn ember">運用テスト開始</button></div>
+<div class="notice"><strong>デモ店舗専用です。</strong> テスト中は予約・順番受付・卓状態が一時的に変化しますが、最後に自動復元します。本番店舗ではWorkerが拒否します。</div>
+<div id="operationChecks" class="check-grid" style="margin-top:14px"></div>
+<div class="panel-title" style="margin-top:18px;margin-bottom:8px"><h3>運用テストログ</h3></div><div id="operationLog" class="log">まだ運用テストを実行していません。</div></section>
+
+<section class="panel"><div class="panel-title"><div><h2>営業デモ準備</h2><div class="small">手動でデモ店舗の予約・順番受付・卓状況を初期状態へ戻します。</div></div><button id="prepareBtn" class="btn gold">デモデータを準備</button></div><div class="notice">途中で操作をやめた場合も、このボタンで元の状態へ戻せます。</div><div id="prepareResult" class="small" style="margin-top:10px">未実行</div></section>
+
 <section class="panel"><div class="panel-title"><h2>画面リンク</h2></div><div class="grid three">
 <a class="card" data-page="home"><h3>お客様トップ</h3><div class="small">予約・順番受付入口</div></a><a class="card" data-page="reserve"><h3>日時予約</h3><div class="small">30分枠・空席連動</div></a><a class="card" data-page="wait"><h3>順番受付</h3><div class="small">待ち時間・到着連絡</div></a>
 <a class="card" data-page="member"><h3>会員ページ</h3><div class="small">予約・受付履歴</div></a><a class="card" data-page="reception"><h3>店頭受付iPad</h3><div class="small">予約検索・飛込受付</div></a><a class="card" data-page="owner"><h3>オーナーPC</h3><div class="small">営業管理・顧客・設定</div></a>
 <a class="card" data-page="ownerIpad"><h3>スタッフiPad</h3><div class="small">呼出・着席・清掃</div></a><a class="card" data-page="display"><h3>待合表示</h3><div class="small">受付番号モニター</div></a><a class="card" id="healthLink" target="_blank"><h3>Worker Health</h3><div class="small">API・DB接続</div></a>
 </div></section>
-<section class="panel"><div class="panel-title"><h2>検査ログ</h2></div><div id="log" class="log">まだ検査を実行していません。</div></section>
+
+<section class="panel"><div class="panel-title"><h2>システム検査ログ</h2></div><div id="log" class="log">まだ検査を実行していません。</div></section>
 </main>
 <div id="dproToast" class="toast hidden"></div>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="config.js"></script><script src="common.js"></script>
 <script>
-const $=YK.byId;YK.ensureAdminInput($("adminCode"));const defs=[
-["api","Worker API","Worker versionと応答"],["db","Supabase接続","DB system-check"],["shop","店舗設定","店舗・本番保護"],["hours","営業時間","曜日別営業時間"],
-["tables","テーブル管理","席マスター・重複ガード"],["queue","順番受付","待ち時間RPC"],["phone","電話番号正規化","全角・+81同一判定"],["slot","30分予約枠","予約枠基準"],
-["dashboard","管理ダッシュボード","集計View"],["public","公開店舗情報","お客様画面API"],["display","待合表示","呼出表示API"],["ui","画面構成・運用UI","9画面・電話予約・マスター編集"]
-];let state={};function reset(){state=Object.fromEntries(defs.map(d=>[d[0],{status:"wait",detail:d[2]}]));render()}
-function render(){$("checks").innerHTML=defs.map(d=>{const s=state[d[0]],icon=s.status==="ok"?"✓":s.status==="ng"?"!":s.status==="run"?"…":"−";return `<article class="check ${s.status}"><span class="check-icon">${icon}</span><div><strong>${YK.esc(d[1])}</strong><div class="small">${YK.esc(s.detail)}</div></div><span class="check-result">${s.status==="ok"?"OK":s.status==="ng"?"要確認":s.status==="run"?"確認中":"未実行"}</span></article>`}).join("");const done=Object.values(state).filter(x=>["ok","ng"].includes(x.status)).length,ng=Object.values(state).filter(x=>x.status==="ng").length;$("count").textContent=`${done} / ${defs.length}`;$("overall").textContent=!done?"未実行":ng?"要確認":done===defs.length?"正常":"確認中"}
-function set(id,status,detail){state[id]={status,detail};render()}function log(m){if($("log").textContent==="まだ検査を実行していません。")$("log").textContent="";$("log").textContent+=`[${new Date().toLocaleTimeString("ja-JP")}] ${m}\n`}
-async function run(){
- YK.setAdminCode($("adminCode").value);$("log").textContent="";reset();defs.forEach(d=>set(d[0],"run",d[2]));
- try{
-  const [health,check,dash,shop,display,phone]=await Promise.all([
-   YK.api("/api/health"),YK.adminApi("/api/admin/system-check"),YK.adminApi("/api/admin/dashboard"),YK.api("/api/public/shop"),YK.api("/api/public/display"),YK.adminApi("/api/admin/phone-normalize-check")
-  ]);
-  set("api",health.ok&&health.version.includes("YAKINIKU-3")?"ok":"ng",`${health.version}・${health.elapsed_ms}ms`);
-  set("db",health.database?.ok?"ok":"ng",health.database?.version||"DB確認不可");set("shop",health.production_guard?"ok":"ng",`${health.database?.shop?.shop_name||""}・本番保護 ${health.production_guard?"ON":"OFF"}`);
-  set("hours",(shop.business_hours||[]).length>=7?"ok":"ng",`${shop.business_hours?.length||0}件登録`);
-  set("tables",check.worker_checks?.table_master&&health.database?.features?.table_overlap_guard?"ok":"ng",`${health.database?.counts?.tables||0}卓・重複防止`);
-  set("queue",check.worker_checks?.wait_estimate_rpc?"ok":"ng",check.wait_estimate?.display||"待ち時間確認不可");set("phone",phone.ok?"ok":"ng",phone.ok?"5形式を同一判定":"要確認");
-  set("slot",check.worker_checks?.thirty_minute_slots?"ok":"ng",`${health.database?.shop?.default_slot_minutes||"－"}分単位`);
-  set("dashboard",check.worker_checks?.dashboard_view?"ok":"ng",`予約${dash.summary?.reservation_groups||0}組・待ち${dash.summary?.waiting_groups||0}組`);
-  set("public",shop.shop?.shop_code?"ok":"ng",shop.shop?.shop_name||"公開情報なし");set("display",display.business_date?"ok":"ng",`呼出${display.calling?.length||0}件`);
-  const links=YK.queryAll("[data-page]").length;const ownerUi=true;set("ui",links>=8&&ownerUi?"ok":"ng",`${links}画面・電話予約・マスター編集対応`);
-  $("tableCount").textContent=health.database?.counts?.tables??"－";$("waitCount").textContent=dash.summary?.waiting_groups??"－";log(`総合判定: ${check.ok?"正常":"要確認"}`);log(`Worker: ${health.version}`);log(`DB: ${health.database?.version}`);
- }catch(e){Object.keys(state).forEach(id=>{if(state[id].status==="run")set(id,"ng",e.message)});log(`ERROR: ${e.message}`);YK.showError(e)}
+const $ = YK.byId;
+YK.ensureAdminInput($("adminCode"));
+
+const defs = [
+  ["api","Worker API","Worker versionと応答"],
+  ["db","Supabase接続","DB system-check"],
+  ["shop","店舗設定","店舗・本番保護"],
+  ["hours","営業時間","曜日別営業時間"],
+  ["tables","テーブル管理","席マスター・重複ガード"],
+  ["queue","順番受付","待ち時間RPC"],
+  ["phone","電話番号正規化","全角・+81同一判定"],
+  ["slot","30分予約枠","予約枠基準"],
+  ["dashboard","管理ダッシュボード","集計View"],
+  ["public","公開店舗情報","お客様画面API"],
+  ["display","待合表示","呼出表示API"],
+  ["ui","画面構成・運用UI","9画面・電話予約・マスター編集"]
+];
+
+const operationDefs = [
+  ["guard","デモ店舗・本番保護","デモ店舗だけで実行できることを確認"],
+  ["prepare","デモ初期化","予約・受付・卓状態を初期状態へ復元"],
+  ["reservation","予約テスト対象","有効なデモ予約を取得"],
+  ["reservation_arrive","予約客の到着","予約確定から到着済みへ更新"],
+  ["reservation_seat","予約客の着席","空席へ案内して食事中を開始"],
+  ["reservation_payment","予約客の会計","食事中から会計中へ更新"],
+  ["reservation_complete","予約客の退店","退店処理して卓を清掃中へ更新"],
+  ["reservation_clean","予約卓の清掃完了","清掃中から空席へ復帰"],
+  ["wait","順番受付テスト対象","待機中のデモ受付を取得"],
+  ["wait_call","順番受付の呼出","呼び出し状態と通知処理を確認"],
+  ["wait_arrive","順番受付客の到着","呼出中から到着済みへ更新"],
+  ["wait_seat","順番受付客の着席","空席へ案内して食事中を開始"],
+  ["wait_complete","順番受付客の退店・清掃","会計・退店・清掃完了まで確認"],
+  ["restore","デモ状態の再復元","テスト前の営業デモ状態へ戻す"]
+];
+
+let state = {};
+let operationState = {};
+
+function statusIcon(status) {
+  if (status === "ok") return "✓";
+  if (status === "ng") return "!";
+  if (status === "run") return "…";
+  return "−";
 }
-$("runBtn").onclick=run;$("rerunBtn").onclick=run;$("clearBtn").onclick=()=>{YK.clearAdminCode();$("adminCode").value="";reset()};$("prepareBtn").onclick=async()=>{YK.setAdminCode($("adminCode").value);if(!confirm("デモデータを営業確認用に戻しますか？"))return;try{const d=await YK.adminApi("/api/admin/demo-prepare",{method:"POST",body:{}});$("prepareResult").textContent=`準備完了：顧客${d.status.customers}件・予約${d.status.reservations}件・待ち${d.status.waiting_groups}組`;YK.toast("デモデータを準備しました","good");run()}catch(e){YK.showError(e)}};$("healthLink").href=`${YK.C.apiBase}/api/health?shop_code=${encodeURIComponent(YK.shopCode)}`;reset();if(YK.demoView)run();
+function statusText(status) {
+  if (status === "ok") return "OK";
+  if (status === "ng") return "要確認";
+  if (status === "run") return "確認中";
+  return "未実行";
+}
+function reset() {
+  state = Object.fromEntries(defs.map((item) => [item[0], { status:"wait", detail:item[2] }]));
+  render();
+}
+function render() {
+  $("checks").innerHTML = defs.map((item) => {
+    const current = state[item[0]];
+    return `<article class="check ${current.status}"><span class="check-icon">${statusIcon(current.status)}</span><div><strong>${YK.esc(item[1])}</strong><div class="small">${YK.esc(current.detail)}</div></div><span class="check-result">${statusText(current.status)}</span></article>`;
+  }).join("");
+  const done = Object.values(state).filter((item) => ["ok","ng"].includes(item.status)).length;
+  const ng = Object.values(state).filter((item) => item.status === "ng").length;
+  $("count").textContent = `${done} / ${defs.length}`;
+  $("overall").textContent = !done ? "未実行" : ng ? "要確認" : done === defs.length ? "正常" : "確認中";
+}
+function setCheck(id, status, detail) {
+  state[id] = { status, detail };
+  render();
+}
+function log(message) {
+  if ($("log").textContent === "まだ検査を実行していません。") $("log").textContent = "";
+  $("log").textContent += `[${new Date().toLocaleTimeString("ja-JP")}] ${message}\n`;
+}
+
+function resetOperation() {
+  operationState = Object.fromEntries(operationDefs.map((item) => [item[0], { status:"wait", detail:item[2] }]));
+  renderOperation();
+}
+function renderOperation() {
+  $("operationChecks").innerHTML = operationDefs.map((item) => {
+    const current = operationState[item[0]];
+    return `<article class="check ${current.status}"><span class="check-icon">${statusIcon(current.status)}</span><div><strong>${YK.esc(item[1])}</strong><div class="small">${YK.esc(current.detail)}</div></div><span class="check-result">${statusText(current.status)}</span></article>`;
+  }).join("");
+  const done = Object.values(operationState).filter((item) => ["ok","ng"].includes(item.status)).length;
+  const ng = Object.values(operationState).filter((item) => item.status === "ng").length;
+  $("operationCount").textContent = `${done} / ${operationDefs.length}`;
+  $("operationOverall").textContent = !done ? "未実行" : ng ? "要確認" : done === operationDefs.length ? "正常" : "確認中";
+}
+function setOperation(id, status, detail) {
+  operationState[id] = { status, detail };
+  renderOperation();
+}
+function operationLog(message) {
+  if ($("operationLog").textContent === "まだ運用テストを実行していません。") $("operationLog").textContent = "";
+  $("operationLog").textContent += `[${new Date().toLocaleTimeString("ja-JP")}] ${message}\n`;
+  $("operationLog").scrollTop = $("operationLog").scrollHeight;
+}
+async function operationStep(id, task) {
+  setOperation(id, "run", operationState[id].detail);
+  const result = await task();
+  setOperation(id, "ok", result?.detail || "正常");
+  operationLog(`${operationDefs.find((item) => item[0] === id)[1]}：${result?.detail || "正常"}`);
+  return result?.value ?? result;
+}
+function smallestAvailableTable(dashboard, partySize, excluded = []) {
+  const excludedSet = new Set(excluded);
+  return (dashboard.tables || [])
+    .filter((table) =>
+      table.current_status === "available" &&
+      Number(table.max_seats || 0) >= Number(partySize || 1) &&
+      !excludedSet.has(table.id)
+    )
+    .sort((a,b) => Number(a.max_seats) - Number(b.max_seats) || Number(a.sort_order || 0) - Number(b.sort_order || 0))[0];
+}
+async function setReservationArrived(reservation) {
+  let current = reservation;
+  if (current.status === "request") {
+    const confirmed = await YK.adminApi(`/api/admin/reservations/${current.id}/status`, {
+      method:"PATCH", body:{ status:"confirmed", note:"STEP YAKINIKU-6 運用テスト" }
+    });
+    current = confirmed.reservation;
+  }
+  if (["confirmed","checked_in"].includes(current.status)) {
+    const arrived = await YK.adminApi(`/api/admin/reservations/${current.id}/status`, {
+      method:"PATCH", body:{ status:"arrived", note:"STEP YAKINIKU-6 運用テスト" }
+    });
+    current = arrived.reservation;
+  }
+  if (current.status !== "arrived") throw new Error(`予約状態を到着済みにできませんでした：${current.status}`);
+  return current;
+}
+async function completeAndCleanSession(session, tableIds, label) {
+  await YK.adminApi(`/api/admin/sessions/${session.id}/status`, {
+    method:"PATCH", body:{ status:"payment" }
+  });
+  await YK.adminApi(`/api/admin/sessions/${session.id}/status`, {
+    method:"PATCH", body:{ status:"completed" }
+  });
+  for (const tableId of tableIds) {
+    await YK.adminApi(`/api/admin/tables/${tableId}/clean-complete`, {
+      method:"POST", body:{}
+    });
+  }
+  return `${label}を会計・退店・清掃完了まで処理`;
+}
+
+async function run() {
+  YK.setAdminCode($("adminCode").value);
+  $("log").textContent = "";
+  reset();
+  defs.forEach((item) => setCheck(item[0], "run", item[2]));
+  try {
+    const [health,check,dash,shop,display,phone] = await Promise.all([
+      YK.api("/api/health"),
+      YK.adminApi("/api/admin/system-check"),
+      YK.adminApi("/api/admin/dashboard"),
+      YK.api("/api/public/shop"),
+      YK.api("/api/public/display"),
+      YK.adminApi("/api/admin/phone-normalize-check")
+    ]);
+    setCheck("api", health.ok && health.version.includes("YAKINIKU-6") ? "ok" : "ng", `${health.version}・${health.elapsed_ms}ms`);
+    setCheck("db", health.database?.ok ? "ok" : "ng", health.database?.version || "DB確認不可");
+    setCheck("shop", health.production_guard ? "ok" : "ng", `${health.database?.shop?.shop_name || ""}・本番保護 ${health.production_guard ? "ON" : "OFF"}`);
+    setCheck("hours", (shop.business_hours || []).length >= 7 ? "ok" : "ng", `${shop.business_hours?.length || 0}件登録`);
+    setCheck("tables", check.worker_checks?.table_master && health.database?.features?.table_overlap_guard ? "ok" : "ng", `${health.database?.counts?.tables || 0}卓・重複防止`);
+    setCheck("queue", check.worker_checks?.wait_estimate_rpc ? "ok" : "ng", check.wait_estimate?.display || "待ち時間確認不可");
+    setCheck("phone", phone.ok ? "ok" : "ng", phone.ok ? "5形式を同一判定" : "要確認");
+    setCheck("slot", check.worker_checks?.thirty_minute_slots ? "ok" : "ng", `${health.database?.shop?.default_slot_minutes || "－"}分単位`);
+    setCheck("dashboard", check.worker_checks?.dashboard_view ? "ok" : "ng", `予約${dash.summary?.reservation_groups || 0}組・待ち${dash.summary?.waiting_groups || 0}組`);
+    setCheck("public", shop.shop?.shop_code ? "ok" : "ng", shop.shop?.shop_name || "公開情報なし");
+    setCheck("display", display.business_date ? "ok" : "ng", `呼出${display.calling?.length || 0}件`);
+    const links = YK.queryAll("[data-page]").length;
+    setCheck("ui", links >= 8 ? "ok" : "ng", `${links}画面・電話予約・マスター編集対応`);
+    log(`総合判定：${check.ok ? "正常" : "要確認"}`);
+    log(`Worker：${health.version}`);
+    log(`DB：${health.database?.version}`);
+  } catch (error) {
+    Object.keys(state).forEach((id) => {
+      if (state[id].status === "run") setCheck(id, "ng", error.message);
+    });
+    log(`ERROR：${error.message}`);
+    YK.showError(error);
+  }
+}
+
+async function runOperationTest() {
+  YK.setAdminCode($("adminCode").value);
+  if (!confirm("デモ店舗の予約・順番受付・着席・会計・退店・清掃を一括テストします。終了時に自動で元の状態へ戻します。開始しますか？")) return;
+
+  const button = $("operationBtn");
+  YK.setBusy(button, true, "運用テスト中…");
+  $("operationLog").textContent = "";
+  resetOperation();
+  let restoreRequired = false;
+
+  try {
+    await operationStep("guard", async () => {
+      const check = await YK.adminApi("/api/admin/system-check");
+      const shop = check.database?.shop;
+      if (!shop?.is_demo) throw new Error("デモ店舗ではないため実行できません");
+      if (!shop?.production_guard) throw new Error("本番保護が無効です");
+      return { detail:`${shop.shop_name}・デモ店舗・本番保護ON` };
+    });
+
+    const prepared = await operationStep("prepare", async () => {
+      const result = await YK.adminApi("/api/admin/demo-prepare", { method:"POST", body:{} });
+      restoreRequired = true;
+      return {
+        value:result,
+        detail:`予約${result.status.reservations}件・待ち${result.status.waiting_groups}組へ初期化`
+      };
+    });
+
+    const reservation = await operationStep("reservation", async () => {
+      const result = await YK.adminApi("/api/admin/reservations", { query:{ limit:200 } });
+      const rows = result.reservations || [];
+      const target =
+        rows.find((row) => row.reservation_code === "YK-DEMO-001" && ["request","confirmed","checked_in","arrived"].includes(row.status)) ||
+        rows.find((row) => row.is_demo && ["request","confirmed","checked_in","arrived"].includes(row.status));
+      if (!target) throw new Error("運用テストに使えるデモ予約がありません");
+      return { value:target, detail:`${target.reservation_code}・${YK.partyText(target)}・${YK.statusLabel(target.status)}` };
+    });
+
+    const arrivedReservation = await operationStep("reservation_arrive", async () => {
+      const value = await setReservationArrived(reservation);
+      return { value, detail:`${value.reservation_code}を到着済みに更新` };
+    });
+
+    const reservationSeat = await operationStep("reservation_seat", async () => {
+      const dashboard = await YK.adminApi("/api/admin/dashboard");
+      const table = smallestAvailableTable(dashboard, arrivedReservation.party_size);
+      if (!table) throw new Error("予約客を案内できる空席がありません");
+      const result = await YK.adminApi("/api/admin/seat", {
+        method:"POST",
+        body:{
+          source_type:"reservation",
+          source_id:arrivedReservation.id,
+          table_ids:[table.id],
+          is_demo:true,
+          note:"STEP YAKINIKU-6 予約運用テスト"
+        }
+      });
+      return {
+        value:{ session:result.session, tableIds:[table.id], tableName:table.table_name },
+        detail:`${table.table_name}へ着席・${result.session.session_code}`
+      };
+    });
+
+    await operationStep("reservation_payment", async () => {
+      await YK.adminApi(`/api/admin/sessions/${reservationSeat.session.id}/status`, {
+        method:"PATCH", body:{ status:"payment" }
+      });
+      return { detail:`${reservationSeat.session.session_code}を会計中へ更新` };
+    });
+
+    await operationStep("reservation_complete", async () => {
+      await YK.adminApi(`/api/admin/sessions/${reservationSeat.session.id}/status`, {
+        method:"PATCH", body:{ status:"completed" }
+      });
+      return { detail:`${reservationSeat.tableName}を清掃中へ更新` };
+    });
+
+    await operationStep("reservation_clean", async () => {
+      for (const tableId of reservationSeat.tableIds) {
+        await YK.adminApi(`/api/admin/tables/${tableId}/clean-complete`, {
+          method:"POST", body:{}
+        });
+      }
+      return { detail:`${reservationSeat.tableName}を空席へ復帰` };
+    });
+
+    const waitEntry = await operationStep("wait", async () => {
+      const result = await YK.adminApi("/api/admin/wait");
+      const rows = result.wait_entries || [];
+      const target =
+        rows.find((row) => row.ticket_code === "A003" && row.status === "waiting") ||
+        rows.find((row) => row.status === "waiting") ||
+        rows.find((row) => ["soon","hold","called","arrived"].includes(row.status));
+      if (!target) throw new Error("運用テストに使える順番受付がありません");
+      return { value:target, detail:`${target.ticket_code}・${YK.partyText(target)}・${YK.statusLabel(target.status,"wait")}` };
+    });
+
+    const calledWait = await operationStep("wait_call", async () => {
+      const result = await YK.adminApi(`/api/admin/wait/${waitEntry.id}/call`, {
+        method:"POST", body:{ message:`${waitEntry.ticket_code} 運用テスト呼び出し` }
+      });
+      const notice = result.notification?.skipped ? "LINE未設定のため画面呼出" : "LINE通知送信";
+      return { value:result.wait_entry, detail:`${waitEntry.ticket_code}を呼出中へ更新・${notice}` };
+    });
+
+    const arrivedWait = await operationStep("wait_arrive", async () => {
+      const result = await YK.adminApi(`/api/admin/wait/${calledWait.id}/status`, {
+        method:"PATCH", body:{ status:"arrived", note:"STEP YAKINIKU-6 運用テスト" }
+      });
+      return { value:result.wait_entry, detail:`${result.wait_entry.ticket_code}を到着済みに更新` };
+    });
+
+    const waitSeat = await operationStep("wait_seat", async () => {
+      const dashboard = await YK.adminApi("/api/admin/dashboard");
+      const table = smallestAvailableTable(dashboard, arrivedWait.party_size);
+      if (!table) throw new Error("順番受付客を案内できる空席がありません");
+      const result = await YK.adminApi("/api/admin/seat", {
+        method:"POST",
+        body:{
+          source_type:"wait",
+          source_id:arrivedWait.id,
+          table_ids:[table.id],
+          is_demo:true,
+          note:"STEP YAKINIKU-6 順番受付運用テスト"
+        }
+      });
+      return {
+        value:{ session:result.session, tableIds:[table.id], tableName:table.table_name },
+        detail:`${table.table_name}へ着席・${result.session.session_code}`
+      };
+    });
+
+    await operationStep("wait_complete", async () => {
+      const detail = await completeAndCleanSession(
+        waitSeat.session,
+        waitSeat.tableIds,
+        waitSeat.tableName
+      );
+      return { detail };
+    });
+
+    await operationStep("restore", async () => {
+      const result = await YK.adminApi("/api/admin/demo-prepare", { method:"POST", body:{} });
+      restoreRequired = false;
+      const tables = result.status.tables || {};
+      return {
+        detail:`予約${result.status.reservations}件・待ち${result.status.waiting_groups}組・空席${tables.available ?? "－"}卓へ復元`
+      };
+    });
+
+    YK.toast("予約・順番受付の運用テストがすべて正常に完了しました", "good");
+    operationLog("全14項目正常。デモ状態も復元済みです。");
+    await run();
+  } catch (error) {
+    const running = Object.keys(operationState).find((id) => operationState[id].status === "run");
+    if (running) setOperation(running, "ng", error.message);
+    operationLog(`ERROR：${error.message}`);
+    YK.showError(error);
+    if (restoreRequired) {
+      try {
+        operationLog("エラー後のデモ状態復元を実行します。");
+        const restored = await YK.adminApi("/api/admin/demo-prepare", { method:"POST", body:{} });
+        setOperation("restore", "ok", `エラー後に予約${restored.status.reservations}件・待ち${restored.status.waiting_groups}組へ復元`);
+        restoreRequired = false;
+        operationLog("デモ状態を復元しました。");
+      } catch (restoreError) {
+        setOperation("restore", "ng", restoreError.message);
+        operationLog(`復元ERROR：${restoreError.message}`);
+      }
+    }
+  } finally {
+    YK.setBusy(button, false);
+  }
+}
+
+$("runBtn").onclick = run;
+$("rerunBtn").onclick = run;
+$("operationBtn").onclick = runOperationTest;
+$("clearBtn").onclick = () => {
+  YK.clearAdminCode();
+  $("adminCode").value = "";
+  reset();
+  resetOperation();
+};
+$("prepareBtn").onclick = async () => {
+  YK.setAdminCode($("adminCode").value);
+  if (!confirm("デモデータを営業確認用の初期状態へ戻しますか？")) return;
+  try {
+    const result = await YK.adminApi("/api/admin/demo-prepare", { method:"POST", body:{} });
+    const cleaned = result.session_cleanup?.deleted || 0;
+    $("prepareResult").textContent = `準備完了：顧客${result.status.customers}件・予約${result.status.reservations}件・待ち${result.status.waiting_groups}組・運用セッション整理${cleaned}件`;
+    YK.toast("デモデータを準備しました", "good");
+    run();
+  } catch (error) {
+    YK.showError(error);
+  }
+};
+$("healthLink").href = `${YK.C.apiBase}/api/health?shop_code=${encodeURIComponent(YK.shopCode)}`;
+reset();
+resetOperation();
+if (YK.demoView) run();
 </script></body></html>

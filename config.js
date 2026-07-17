@@ -1,7 +1,7 @@
 // DPRO 焼肉店 予約・順番受付 LINE
-// STEP YAKINIKU-4 public configuration
+// STEP YAKINIKU-6 public configuration
 window.DPRO_YAKINIKU_CONFIG = Object.freeze({
-  version: "YAKINIKU-5-OPERATIONS-UI-AUDIT-20260717",
+  version: "YAKINIKU-6-SYSTEM-OPERATION-CHECK-20260717",
   apiBase: "https://dpro-yakiniku-line-api.dpromstk2000.workers.dev",
   shopCode: "dpro_yakiniku_demo",
   liffId: "",
