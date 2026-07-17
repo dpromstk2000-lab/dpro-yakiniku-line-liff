@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜システムチェック</title>
+<link rel="stylesheet" href="yakiniku.css"></head><body>
+<header class="topbar"><div class="topbar-inner">
+<a class="brand" data-page="home" href="index.html"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>営業前一括検査</small></span></a>
+<div class="top-actions"><a class="btn outline small-btn" data-page="owner">PC管理画面</a></div></div></header>
+<main class="page">
+<section class="hero"><div class="hero-grid"><div><p class="eyebrow">SYSTEM CHECK</p><h1>営業前に、まとめて確認。</h1><p>API・データベース・予約・順番受付・テーブル・電話番号正規化・各画面を検査します。</p></div><span class="hero-badge">STEP YAKINIKU-4</span></div></section>
+<section class="panel authbar"><label class="field"><span class="field-label">管理コード</span><input id="adminCode" class="input" type="password" inputmode="numeric" autocomplete="off"></label><button id="runBtn" class="btn green">一括チェック</button><button id="clearBtn" class="btn sub">削除</button></section>
+<section class="grid four"><div class="metric"><span>総合判定</span><b id="overall">未実行</b></div><div class="metric"><span>チェック</span><b id="count">0 / 12</b></div><div class="metric"><span>テーブル</span><b id="tableCount">－</b></div><div class="metric"><span>順番待ち</span><b id="waitCount">－</b></div></section>
+<section class="panel"><div class="panel-title"><div><h2>自動チェック</h2><div class="small">読み取り確認のみで、登録データは変更しません。</div></div><button id="rerunBtn" class="btn sub">再チェック</button></div><div id="checks" class="check-grid"></div></section>
+<section class="panel"><div class="panel-title"><div><h2>営業デモ準備</h2><div class="small">デモ店舗の予約・順番受付・卓状況を営業確認用の日付へ戻します。</div></div><button id="prepareBtn" class="btn gold">デモデータを準備</button></div><div class="notice">デモ店舗専用です。本番店舗ではWorkerが拒否します。</div><div id="prepareResult" class="small" style="margin-top:10px">未実行</div></section>
+<section class="panel"><div class="panel-title"><h2>画面リンク</h2></div><div class="grid three">
+<a class="card" data-page="home"><h3>お客様トップ</h3><div class="small">予約・順番受付入口</div></a><a class="card" data-page="reserve"><h3>日時予約</h3><div class="small">30分枠・空席連動</div></a><a class="card" data-page="wait"><h3>順番受付</h3><div class="small">待ち時間・到着連絡</div></a>
+<a class="card" data-page="member"><h3>会員ページ</h3><div class="small">予約・受付履歴</div></a><a class="card" data-page="reception"><h3>店頭受付iPad</h3><div class="small">予約検索・飛込受付</div></a><a class="card" data-page="owner"><h3>オーナーPC</h3><div class="small">営業管理・顧客・設定</div></a>
+<a class="card" data-page="ownerIpad"><h3>スタッフiPad</h3><div class="small">呼出・着席・清掃</div></a><a class="card" data-page="display"><h3>待合表示</h3><div class="small">受付番号モニター</div></a><a class="card" id="healthLink" target="_blank"><h3>Worker Health</h3><div class="small">API・DB接続</div></a>
+</div></section>
+<section class="panel"><div class="panel-title"><h2>検査ログ</h2></div><div id="log" class="log">まだ検査を実行していません。</div></section>
+</main>
+<div id="dproToast" class="toast hidden"></div>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="config.js"></script><script src="common.js"></script>
+<script>
+const $=YK.byId;YK.ensureAdminInput($("adminCode"));const defs=[
+["api","Worker API","Worker versionと応答"],["db","Supabase接続","DB system-check"],["shop","店舗設定","店舗・本番保護"],["hours","営業時間","曜日別営業時間"],
+["tables","テーブル管理","席マスター・重複ガード"],["queue","順番受付","待ち時間RPC"],["phone","電話番号正規化","全角・+81同一判定"],["slot","30分予約枠","予約枠基準"],
+["dashboard","管理ダッシュボード","集計View"],["public","公開店舗情報","お客様画面API"],["display","待合表示","呼出表示API"],["ui","画面構成","9画面リンク"]
+];let state={};function reset(){state=Object.fromEntries(defs.map(d=>[d[0],{status:"wait",detail:d[2]}]));render()}
+function render(){$("checks").innerHTML=defs.map(d=>{const s=state[d[0]],icon=s.status==="ok"?"✓":s.status==="ng"?"!":s.status==="run"?"…":"−";return `<article class="check ${s.status}"><span class="check-icon">${icon}</span><div><strong>${YK.esc(d[1])}</strong><div class="small">${YK.esc(s.detail)}</div></div><span class="check-result">${s.status==="ok"?"OK":s.status==="ng"?"要確認":s.status==="run"?"確認中":"未実行"}</span></article>`}).join("");const done=Object.values(state).filter(x=>["ok","ng"].includes(x.status)).length,ng=Object.values(state).filter(x=>x.status==="ng").length;$("count").textContent=`${done} / ${defs.length}`;$("overall").textContent=!done?"未実行":ng?"要確認":done===defs.length?"正常":"確認中"}
+function set(id,status,detail){state[id]={status,detail};render()}function log(m){if($("log").textContent==="まだ検査を実行していません。")$("log").textContent="";$("log").textContent+=`[${new Date().toLocaleTimeString("ja-JP")}] ${m}\n`}
+async function run(){
+ YK.setAdminCode($("adminCode").value);$("log").textContent="";reset();defs.forEach(d=>set(d[0],"run",d[2]));
+ try{
+  const [health,check,dash,shop,display,phone]=await Promise.all([
+   YK.api("/api/health"),YK.adminApi("/api/admin/system-check"),YK.adminApi("/api/admin/dashboard"),YK.api("/api/public/shop"),YK.api("/api/public/display"),YK.adminApi("/api/admin/phone-normalize-check")
+  ]);
+  set("api",health.ok&&health.version.includes("YAKINIKU-3")?"ok":"ng",`${health.version}・${health.elapsed_ms}ms`);
+  set("db",health.database?.ok?"ok":"ng",health.database?.version||"DB確認不可");set("shop",health.production_guard?"ok":"ng",`${health.database?.shop?.shop_name||""}・本番保護 ${health.production_guard?"ON":"OFF"}`);
+  set("hours",(shop.business_hours||[]).length>=7?"ok":"ng",`${shop.business_hours?.length||0}件登録`);
+  set("tables",check.worker_checks?.table_master&&health.database?.features?.table_overlap_guard?"ok":"ng",`${health.database?.counts?.tables||0}卓・重複防止`);
+  set("queue",check.worker_checks?.wait_estimate_rpc?"ok":"ng",check.wait_estimate?.display||"待ち時間確認不可");set("phone",phone.ok?"ok":"ng",phone.ok?"5形式を同一判定":"要確認");
+  set("slot",check.worker_checks?.thirty_minute_slots?"ok":"ng",`${health.database?.shop?.default_slot_minutes||"－"}分単位`);
+  set("dashboard",check.worker_checks?.dashboard_view?"ok":"ng",`予約${dash.summary?.reservation_groups||0}組・待ち${dash.summary?.waiting_groups||0}組`);
+  set("public",shop.shop?.shop_code?"ok":"ng",shop.shop?.shop_name||"公開情報なし");set("display",display.business_date?"ok":"ng",`呼出${display.calling?.length||0}件`);
+  const links=YK.queryAll("[data-page]").length;set("ui",links>=8?"ok":"ng",`${links}画面リンク確認`);
+  $("tableCount").textContent=health.database?.counts?.tables??"－";$("waitCount").textContent=dash.summary?.waiting_groups??"－";log(`総合判定: ${check.ok?"正常":"要確認"}`);log(`Worker: ${health.version}`);log(`DB: ${health.database?.version}`);
+ }catch(e){Object.keys(state).forEach(id=>{if(state[id].status==="run")set(id,"ng",e.message)});log(`ERROR: ${e.message}`);YK.showError(e)}
+}
+$("runBtn").onclick=run;$("rerunBtn").onclick=run;$("clearBtn").onclick=()=>{YK.clearAdminCode();$("adminCode").value="";reset()};$("prepareBtn").onclick=async()=>{YK.setAdminCode($("adminCode").value);if(!confirm("デモデータを営業確認用に戻しますか？"))return;try{const d=await YK.adminApi("/api/admin/demo-prepare",{method:"POST",body:{}});$("prepareResult").textContent=`準備完了：顧客${d.status.customers}件・予約${d.status.reservations}件・待ち${d.status.waiting_groups}組`;YK.toast("デモデータを準備しました","good");run()}catch(e){YK.showError(e)}};$("healthLink").href=`${YK.C.apiBase}/api/health?shop_code=${encodeURIComponent(YK.shopCode)}`;reset();if(YK.demoView)run();
+</script></body></html>

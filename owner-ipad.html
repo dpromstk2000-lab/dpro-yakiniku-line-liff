@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜スタッフiPad</title>
+<link rel="stylesheet" href="yakiniku.css"></head><body>
+<header class="topbar"><div class="topbar-inner">
+<a class="brand" data-page="home" href="index.html"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>順番受付・着席・テーブル回転</small></span></a>
+<div class="top-actions"><a class="btn outline small-btn" data-page="owner">PC管理</a></div></div></header>
+<main class="page">
+<section class="panel authbar"><label class="field"><span class="field-label">管理コード</span><input id="adminCode" class="input" type="password" inputmode="numeric" autocomplete="off"></label><button id="connectBtn" class="btn green">接続</button><button id="clearBtn" class="btn sub">削除</button></section>
+<section class="grid four" id="metrics"><div class="metric"><span>待ち組</span><b id="mWait">－</b></div><div class="metric green"><span>空席</span><b id="mAvailable">－</b></div><div class="metric red"><span>使用中</span><b id="mOccupied">－</b></div><div class="metric gold"><span>清掃中</span><b id="mCleaning">－</b></div></section>
+<div class="tabs panel" style="padding:12px"><button class="tab active" data-tab="queue">順番待ち</button><button class="tab" data-tab="reservations">本日の予約</button><button class="tab" data-tab="tables">テーブル</button><button class="tab" data-tab="sessions">食事中</button></div>
+<section id="tab-queue" class="tab-panel active"><div class="panel"><div class="panel-title"><h2>順番待ち</h2><button class="btn sub" onclick="loadAll()">更新</button></div><div id="queueList" class="loading">接続してください。</div></div></section>
+<section id="tab-reservations" class="tab-panel"><div class="panel"><div class="panel-title"><h2>本日の予約</h2></div><div id="reservationList"></div></div></section>
+<section id="tab-tables" class="tab-panel"><div class="panel"><div class="panel-title"><h2>テーブル状況</h2><div class="small">清掃完了で空席へ戻します。</div></div><div id="tableBoard" class="table-board"></div></div></section>
+<section id="tab-sessions" class="tab-panel"><div class="panel"><div class="panel-title"><h2>食事中・会計中</h2></div><div id="sessionList" class="list"></div></div></section>
+</main>
+<div id="dproToast" class="toast hidden"></div>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="config.js"></script><script src="common.js"></script>
+<script>
+const $=YK.byId;let data=null,connected=false,selectedSource=null;
+YK.ensureAdminInput($("adminCode"));$("clearBtn").onclick=()=>{YK.clearAdminCode();$("adminCode").value="";connected=false};$("connectBtn").onclick=async()=>{YK.setAdminCode($("adminCode").value);await loadAll(true)};
+YK.queryAll(".tab").forEach(b=>b.onclick=()=>{YK.queryAll(".tab").forEach(x=>x.classList.remove("active"));YK.queryAll(".tab-panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$(`tab-${b.dataset.tab}`).classList.add("active")});
+async function loadAll(showToast=false){
+ try{data=await YK.adminApi("/api/admin/dashboard");connected=true;render();if(showToast)YK.toast("最新状況を取得しました","good")}catch(e){connected=false;YK.showError(e)}
+}
+function render(){
+ const s=data.summary||{};$("mWait").textContent=`${s.waiting_groups||0}組`;$("mAvailable").textContent=`${s.available_tables||0}卓`;$("mOccupied").textContent=`${s.occupied_tables||0}卓`;$("mCleaning").textContent=`${s.cleaning_tables||0}卓`;
+ $("queueList").innerHTML=data.queue.length?`<div class="list">${data.queue.map(w=>`<article class="card"><div class="card-head"><div><h3>${YK.esc(w.ticket_code)}　${YK.esc(w.customer_name)}</h3><div class="small">${YK.partyText(w)}・${YK.seatLabel(w.seat_preference)}</div></div>${YK.statusChip(w.status,"wait")}</div><div class="card-actions">${w.status!=="called"?`<button class="btn small-btn" onclick="callWait('${w.id}',false)">呼び出す</button>`:`<button class="btn ember small-btn" onclick="callWait('${w.id}',true)">再呼出</button>`}<button class="btn green small-btn" onclick="setWait('${w.id}','arrived')">到着</button><button class="btn gold small-btn" onclick="setWait('${w.id}','hold')">保留</button><button class="btn dark small-btn" onclick="openSeat('wait','${w.id}','${YK.esc(w.ticket_code)}')">席へ案内</button><button class="btn danger small-btn" onclick="setWait('${w.id}','cancelled')">取消</button></div></article>`).join("")}</div>`:'<div class="empty">待っているお客様はいません。</div>';
+ $("reservationList").innerHTML=data.reservations.length?`<div class="list">${data.reservations.map(r=>`<article class="card"><div class="card-head"><div><h3>${YK.timeJp(r.start_at)}　${YK.esc(r.customer?.customer_name||"お客様")}</h3><div class="small">${YK.esc(r.reservation_code)}・${YK.partyText(r)}・${YK.seatLabel(r.seat_preference)}</div></div>${YK.statusChip(r.status)}</div><div class="card-actions">${r.status==="request"?`<button class="btn green small-btn" onclick="setReservation('${r.id}','confirmed')">予約確定</button>`:""}${["request","confirmed","checked_in"].includes(r.status)?`<button class="btn gold small-btn" onclick="setReservation('${r.id}','arrived')">到着</button>`:""}${["request","confirmed","checked_in","arrived"].includes(r.status)?`<button class="btn dark small-btn" onclick="openSeat('reservation','${r.id}','${YK.esc(r.reservation_code)}')">席へ案内</button>`:""}</div></article>`).join("")}</div>`:'<div class="empty">本日の予約はありません。</div>';
+ $("tableBoard").innerHTML=data.tables.map(t=>`<article class="table-card ${t.current_status}"><div class="card-head"><h3>${YK.esc(t.table_name)}</h3>${YK.statusChip(t.current_status,"table")}</div><div class="capacity">${YK.esc(t.area_name||"")}・最大${t.max_seats}名</div>${t.current_party_size?`<div class="timer">${t.current_party_size}名</div><div class="small">終了予定 ${YK.timeJp(t.expected_end_at)}</div>`:""}${t.current_status==="cleaning"?`<button class="btn green block small-btn" style="margin-top:10px" onclick="cleanComplete('${t.id}')">清掃完了</button>`:""}</article>`).join("");
+ $("sessionList").innerHTML=data.sessions.length?data.sessions.map(s=>`<article class="card"><div class="card-head"><div><h3>${YK.esc(s.session_code)}</h3><div class="small">${s.party_size}名・開始 ${YK.timeJp(s.started_at)}・終了予定 ${YK.timeJp(s.expected_end_at)}</div></div>${YK.statusChip(s.status,"reservation")}</div><div class="card-actions">${s.status!=="payment"?`<button class="btn gold small-btn" onclick="sessionStatus('${s.id}','payment')">会計へ</button>`:""}<button class="btn green small-btn" onclick="sessionStatus('${s.id}','completed')">退店・清掃へ</button></div></article>`).join(""):'<div class="empty">食事中のお客様はいません。</div>';
+}
+async function callWait(id,recall){if(!YK.assertWritable())return;try{await YK.adminApi(`/api/admin/wait/${id}/${recall?"recall":"call"}`,{method:"POST",body:{}});YK.toast(recall?"再呼び出ししました":"呼び出しました","good");loadAll()}catch(e){YK.showError(e)}}
+async function setWait(id,status){if(!YK.assertWritable())return;try{await YK.adminApi(`/api/admin/wait/${id}/status`,{method:"PATCH",body:{status}});loadAll()}catch(e){YK.showError(e)}}
+async function setReservation(id,status){if(!YK.assertWritable())return;try{await YK.adminApi(`/api/admin/reservations/${id}/status`,{method:"PATCH",body:{status}});loadAll()}catch(e){YK.showError(e)}}
+function openSeat(type,id,label){
+ const available=data.tables.filter(t=>t.current_status==="available");const modal=YK.openModal(`<p>${YK.esc(label)}を案内するテーブルを選択してください。</p><div class="table-board">${available.map(t=>`<button type="button" class="table-card available" data-table="${t.id}"><h3>${YK.esc(t.table_name)}</h3><div class="capacity">最大${t.max_seats}名</div></button>`).join("")}</div><button class="btn dark block" id="seatConfirm" style="margin-top:14px">着席を確定</button>`,{title:"席へ案内"});
+ const selected=new Set();YK.queryAll("[data-table]",modal).forEach(b=>b.onclick=()=>{b.classList.toggle("selected");b.classList.contains("selected")?selected.add(b.dataset.table):selected.delete(b.dataset.table)});
+ YK.query("#seatConfirm",modal).onclick=async()=>{if(!selected.size){YK.toast("テーブルを選択してください","bad");return}if(!YK.assertWritable())return;try{await YK.adminApi("/api/admin/seat",{method:"POST",body:{source_type:type,source_id:id,table_ids:[...selected]}});modal.remove();YK.toast("着席処理しました","good");loadAll()}catch(e){YK.showError(e)}};
+}
+async function sessionStatus(id,status){if(!YK.assertWritable())return;if(status==="completed"&&!confirm("退店処理を行い、テーブルを清掃中にしますか？"))return;try{await YK.adminApi(`/api/admin/sessions/${id}/status`,{method:"PATCH",body:{status}});loadAll()}catch(e){YK.showError(e)}}
+async function cleanComplete(id){if(!YK.assertWritable())return;try{await YK.adminApi(`/api/admin/tables/${id}/clean-complete`,{method:"POST",body:{}});loadAll()}catch(e){YK.showError(e)}}
+if(YK.demoView)loadAll();setInterval(()=>{if(connected)loadAll()},20000);
+</script></body></html>

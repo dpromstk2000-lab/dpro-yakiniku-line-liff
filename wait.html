@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜順番受付</title>
+<link rel="stylesheet" href="yakiniku.css"></head><body>
+<header class="topbar"><div class="topbar-inner">
+<a class="brand" data-page="home" href="index.html"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>当日の待ち時間・到着連絡</small></span></a>
+<div class="top-actions"><a class="btn outline small-btn" data-page="member">受付確認</a></div></div></header>
+<main class="page narrow">
+<section class="queue-hero"><div class="small" style="color:#ead9d2">現在の待ち状況</div><div class="queue-number" id="waitGroups">－</div><div class="queue-wait" id="waitTime">確認中…</div><div id="queueState" style="margin-top:8px;color:#f0d9ce">店舗状況を確認しています</div></section>
+<section id="activePanel" class="panel hidden"></section>
+<form id="waitForm" class="panel"><div class="panel-title"><div><h2>今から順番受付</h2><div class="small">受付後はLINEで順番・呼び出し状況を確認できます。</div></div></div>
+<div class="grid three"><label class="field"><span class="field-label">大人</span><select class="select" name="adults" id="adults"></select></label>
+<label class="field"><span class="field-label">子ども</span><select class="select" name="children" id="children"></select></label>
+<label class="field"><span class="field-label">幼児</span><select class="select" name="infants" id="infants"></select></label></div>
+<div class="grid two" style="margin-top:12px"><label class="field"><span class="field-label">席の希望</span><select class="select" name="seat_preference" id="seatPreference"></select></label>
+<label class="field"><span class="field-label">待機場所</span><select class="select" name="waiting_place"><option value="store">店頭で待つ</option><option value="car">車で待つ</option><option value="outside">店舗周辺で待つ</option></select></label></div>
+<div class="grid two" style="margin-top:12px"><label class="field"><span class="field-label">お名前</span><input class="input" name="customer_name" required maxlength="100" placeholder="例：山田 太郎"></label>
+<label class="field"><span class="field-label">電話番号</span><input class="input" name="phone" required inputmode="tel" maxlength="30" placeholder="例：090-1111-2222"></label></div>
+<div class="grid two" style="margin-top:12px"><label class="field"><span class="field-label">子ども椅子</span><select class="select" name="child_chairs" id="childChairs"></select></label>
+<label class="field"><span class="field-label">ベビーカー</span><select class="select" name="stroller_count" id="strollers"></select></label></div>
+<label class="field" style="margin-top:12px"><span class="field-label">店舗への連絡</span><textarea class="textarea" name="note" maxlength="1000" placeholder="席や来店時の配慮など"></textarea></label>
+<div class="notice">表示時間は目安です。席の種類・人数・予約状況により前後します。</div>
+<button id="submitBtn" type="submit" class="btn dark block" style="margin-top:14px">順番受付をする</button></form>
+<div id="result" class="panel hidden"></div></main>
+<div id="dproToast" class="toast hidden"></div>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="config.js"></script><script src="common.js"></script>
+<script>
+const $=YK.byId;let shop=null,active=null;
+function options(max,start=0){return Array.from({length:max-start+1},(_,i)=>`<option value="${i+start}">${i+start}名</option>`).join("")}
+$("adults").innerHTML=options(20,1);$("adults").value="2";$("children").innerHTML=options(10);$("infants").innerHTML=options(10);$("childChairs").innerHTML=options(10);$("strollers").innerHTML=options(10);
+async function init(){
+ try{
+  const d=await YK.api("/api/public/shop");shop=d;$("brandName").textContent=d.shop.shop_name;
+  $("seatPreference").innerHTML='<option value="any">どこでもよい</option>'+d.seating_areas.map(a=>`<option value="${a.seat_type}">${YK.esc(a.area_name)}</option>`).join("");
+  await Promise.all([loadStatus(),loadMine()]);
+ }catch(e){YK.showError(e)}
+}
+async function loadStatus(){
+ const party=Number($("adults").value)+Number($("children").value)+Number($("infants").value);
+ try{
+  const q=await YK.api("/api/public/queue/status",{query:{party_size:Math.max(1,party),seat_preference:$("seatPreference").value||"any"}});
+  $("waitGroups").textContent=q.show_waiting_count?`${q.waiting_groups}組`:"－";$("waitTime").textContent=q.show_estimated_wait?q.display:"店舗へ確認";
+  $("queueState").textContent=q.paused?"順番受付は一時停止中":!q.open_now?"現在は営業時間外":q.online_enabled?"LINEから受付できます":"店頭受付のみ";
+  $("submitBtn").disabled=(!YK.demoView)&&(!q.queue_enabled||!q.online_enabled||q.paused||!q.open_now);
+ }catch(e){$("queueState").textContent=e.message}
+}
+async function loadMine(){
+ try{
+  const d=await YK.api("/api/public/wait/me",{identity:true});active=d.active;
+  if(active){$("activePanel").classList.remove("hidden");$("activePanel").innerHTML=`<div class="panel-title"><div><h2>現在の受付</h2><div class="small">画面は自動更新されます。</div></div>${YK.statusChip(active.status,"wait")}</div>
+  <div class="queue-hero"><div class="small" style="color:#ead9d2">受付番号</div><div class="queue-number">${YK.esc(active.ticket_code)}</div><div class="queue-wait">約${active.estimated_wait_min}～${active.estimated_wait_max}分</div></div>
+  <div class="card-actions"><button class="btn green" onclick="arrive()">到着を連絡</button><button class="btn danger" onclick="cancelWait()">受付を取り消す</button><a class="btn sub" href="${YK.carryQuery("member.html")}">詳しく確認</a></div>`;
+  }else $("activePanel").classList.add("hidden");
+ }catch(e){console.warn(e)}
+}
+async function arrive(){if(!YK.assertWritable())return;try{await YK.api(`/api/public/wait/${active.id}/arrive`,{method:"POST",body:{},identity:true});YK.toast("到着を店舗へ連絡しました","good");loadMine()}catch(e){YK.showError(e)}}
+async function cancelWait(){if(!YK.assertWritable())return;if(!confirm("順番受付を取り消しますか？"))return;try{await YK.api(`/api/public/wait/${active.id}/cancel`,{method:"POST",body:{reason:"お客様操作による取消"},identity:true});YK.toast("受付を取り消しました","good");loadMine();loadStatus()}catch(e){YK.showError(e)}}
+["adults","children","infants","seatPreference"].forEach(id=>$(id).addEventListener("change",loadStatus));
+$("waitForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data=YK.formObject(e.currentTarget);if(YK.totalParty(data)<1){YK.toast("人数を確認してください","bad");return}
+ data.adults=YK.toInt(data.adults);data.children=YK.toInt(data.children);data.infants=YK.toInt(data.infants);data.child_chairs=YK.toInt(data.child_chairs);data.stroller_count=YK.toInt(data.stroller_count);data.demo_view=YK.demoView;
+ const btn=$("submitBtn");YK.setBusy(btn,true,"受付中…");
+ try{const res=await YK.api("/api/public/wait",{method:"POST",body:data,identity:true,demo:true});const w=res.wait_entry;$("result").classList.remove("hidden");$("result").innerHTML=`<div class="notice good"><strong>${res.dry_run?"デモ受付を確認しました":"順番受付が完了しました"}</strong></div><div class="queue-hero" style="margin-top:13px"><div class="small" style="color:#ead9d2">受付番号</div><div class="queue-number">${YK.esc(w.ticket_code)}</div><div class="queue-wait">${res.display||`約${w.estimated_wait_min}～${w.estimated_wait_max}分`}</div></div><a class="btn block" style="margin-top:14px" href="${YK.carryQuery("member.html")}">受付状況を確認</a>`;$("result").scrollIntoView({behavior:"smooth"});if(!res.dry_run)loadMine();loadStatus()}catch(e){YK.showError(e)}finally{YK.setBusy(btn,false)}
+});
+init();setInterval(()=>{loadStatus();loadMine()},30000);
+</script></body></html>
