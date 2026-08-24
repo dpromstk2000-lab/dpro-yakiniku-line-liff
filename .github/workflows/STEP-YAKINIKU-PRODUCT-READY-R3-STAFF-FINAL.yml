@@ -1,0 +1,392 @@
+name: DPRO YAKINIKU Product Ready R3 Staff Final Gate
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/STEP-YAKINIKU-PRODUCT-READY-R3-STAFF-FINAL.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  yakiniku-r3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify SOURCE LOCK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE='552fddc4510957bd2cef6a3a6f8361ee65347d97'
+          git merge-base --is-ancestor "$BASE" HEAD
+          test -f config.js
+          test -f reception.html
+          test -f system-check.html
+          grep -F 'YAKINIKU-7-FINAL-BRUSHUP-20260717' config.js
+          grep -F 'https://dpro-yakiniku-line-api.dpromstk2000.workers.dev' config.js
+          grep -F 'id="adminCode"' reception.html
+          grep -F 'YK.adminApi' reception.html
+          echo "PREPATCH_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Patch R3 public frontend
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+
+          p=Path("config.js")
+          s=p.read_text(encoding="utf-8")
+          old_version='version: "YAKINIKU-7-FINAL-BRUSHUP-20260717"'
+          old_api='apiBase: "https://dpro-yakiniku-line-api.dpromstk2000.workers.dev"'
+          assert old_version in s
+          assert old_api in s
+          s=s.replace(old_version,'version: "YAKINIKU-R3-FRONTEND-PRODUCT-READY-20260824"',1)
+          s=s.replace(old_api,'apiBase: "https://cbknucemarcpbscirzyv.supabase.co/functions/v1/yakiniku-product-ready"',1)
+          p.write_text(s,encoding="utf-8")
+
+          p=Path("reception.html")
+          s=p.read_text(encoding="utf-8")
+
+          old_auth='''<section class="panel authbar"><label class="field"><span class="field-label">管理コード</span><input id="adminCode" class="input" type="password" inputmode="numeric" autocomplete="off"></label><button id="connectBtn" class="btn green">接続</button><button id="clearCodeBtn" class="btn sub">削除</button></section>'''
+          new_auth='''<section class="panel authbar"><label class="field"><span class="field-label">スタッフコード</span><input id="staffCode" class="input" autocomplete="username" placeholder="例: ST002"></label><label class="field"><span class="field-label">スタッフPIN</span><input id="staffPin" class="input" type="password" inputmode="numeric" autocomplete="current-password"></label><button id="connectBtn" class="btn green">スタッフ接続</button><button id="clearCodeBtn" class="btn sub">ログアウト</button></section>'''
+          assert old_auth in s
+          s=s.replace(old_auth,new_auth,1)
+
+          marker='const $=YK.byId;let connected=false,shop=null,customerCache=[];'
+          assert marker in s
+          helper=r'''const $=YK.byId;let connected=false,shop=null,customerCache=[];
+          const staffTokenKey=`dpro_yakiniku_staff_session_${YK.shopCode}`;
+          let memoryStaffToken="";
+          function saveStaffToken(value){
+            memoryStaffToken=String(value||"");
+            try{if(memoryStaffToken)sessionStorage.setItem(staffTokenKey,memoryStaffToken);else sessionStorage.removeItem(staffTokenKey)}catch{}
+          }
+          function getStaffToken(){
+            try{return sessionStorage.getItem(staffTokenKey)||memoryStaffToken||""}catch{return memoryStaffToken||""}
+          }
+          async function staffApi(path,options={}){
+            const token=getStaffToken();
+            if(!token)throw new Error("スタッフ認証を行ってください");
+            return YK.api(path,{...options,headers:{"x-staff-token":token,...(options.headers||{})}});
+          }'''
+          s=s.replace(marker,helper,1)
+
+          assert 'YK.ensureAdminInput($("adminCode"));' in s
+          s=s.replace('YK.ensureAdminInput($("adminCode"));','',1)
+
+          old_clear='$("clearCodeBtn").onclick=()=>{YK.clearAdminCode();$("adminCode").value="";connected=false;YK.toast("管理コードを削除しました")};'
+          new_clear=r'''$("clearCodeBtn").onclick=async()=>{
+            const token=getStaffToken();
+            if(token){try{await YK.api("/api/staff/session",{method:"DELETE",headers:{"x-staff-token":token}})}catch{}}
+            saveStaffToken("");$("staffPin").value="";connected=false;YK.toast("スタッフ接続を解除しました");
+          };'''
+          assert old_clear in s
+          s=s.replace(old_clear,new_clear,1)
+
+          pattern=re.compile(r'''async function connect\(\)\{\n YK\.setAdminCode\(\$\("adminCode"\)\.value\);\n try\{const d=await YK\.adminApi\("/api/admin/settings"\);connected=true;shop=d;\$\("brandName"\)\.textContent=d\.shop\.shop_name;\$\("rSeat"\)\.innerHTML='<option value="any">どこでもよい</option>'\+d\.seating_areas\.map\(a=>`<option value="\$\{a\.seat_type\}">\$\{YK\.esc\(a\.area_name\)\}</option>`\)\.join\(""\);YK\.toast\("店舗へ接続しました","good"\);loadQueue\(\)\}catch\(e\)\{connected=false;YK\.showError\(e\)\}\n\}''')
+          replacement=r'''async function connect(){
+            const staffCode=$("staffCode").value.trim();
+            const pin=$("staffPin").value.trim();
+            if(!staffCode||!pin){YK.toast("スタッフコードとPINを入力してください","bad");return}
+            try{
+              const session=await YK.api("/api/staff/session",{method:"POST",body:{staff_code:staffCode,pin,ttl_minutes:480}});
+              if(!session.token)throw new Error("スタッフセッションを開始できませんでした");
+              saveStaffToken(session.token);
+              $("staffPin").value="";
+              const d=await staffApi("/api/admin/settings");
+              connected=true;shop=d;
+              $("brandName").textContent=d.shop.shop_name;
+              $("rSeat").innerHTML='<option value="any">どこでもよい</option>'+d.seating_areas.map(a=>`<option value="${a.seat_type}">${YK.esc(a.area_name)}</option>`).join("");
+              YK.toast(`${session.staff?.staff_name||staffCode} として接続しました`,"good");
+              loadQueue();
+            }catch(e){saveStaffToken("");connected=false;YK.showError(e)}
+          }'''
+          s,n=pattern.subn(replacement,s,count=1)
+          assert n==1, f"connect replacement failed: {n}"
+
+          s=s.replace("YK.adminApi(","staffApi(")
+          s=s.replace('if(YK.demoView)connect();','if(YK.demoView){$("staffCode").value="ST002";YK.toast("デモ受付：スタッフコード ST002 / PIN 2468 で確認できます")}')
+
+          assert 'id="adminCode"' not in s
+          assert 'YK.adminApi(' not in s
+          assert 'YK.setAdminCode' not in s
+          assert 'id="staffCode"' in s and 'id="staffPin"' in s
+          assert 'staffApi("/api/admin/wait"' in s
+          assert 'staffApi("/api/admin/reservations"' in s
+          assert 'staffApi("/api/admin/customers"' in s
+          p.write_text(s,encoding="utf-8")
+
+          p=Path("system-check.html")
+          s=p.read_text(encoding="utf-8")
+          s=s.replace('health.version.includes("YAKINIKU-7")','((health.legacy_worker?.data||health).version||"").includes("YAKINIKU-7")')
+          s=s.replace('${health.version}・${health.elapsed_ms}ms','${(health.legacy_worker?.data||health).version}・${health.legacy_worker?.elapsed_ms||health.elapsed_ms||0}ms')
+          s=s.replace('health.database?.','(health.legacy_worker?.data||health).database?.')
+          s=s.replace('health.production_guard','(health.legacy_worker?.data||health).production_guard')
+          s=s.replace('health.features?.','(health.legacy_worker?.data||health).features?.')
+          s=s.replace('`Worker：${health.version}`','`Worker：${(health.legacy_worker?.data||health).version}`')
+          p.write_text(s,encoding="utf-8")
+
+      - name: Verify R3 source patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -F 'YAKINIKU-R3-FRONTEND-PRODUCT-READY-20260824' config.js
+          grep -F 'https://cbknucemarcpbscirzyv.supabase.co/functions/v1/yakiniku-product-ready' config.js
+          grep -F 'id="staffCode"' reception.html
+          grep -F 'id="staffPin"' reception.html
+          grep -F 'x-staff-token' reception.html
+          ! grep -F 'id="adminCode"' reception.html
+          ! grep -F 'YK.adminApi(' reception.html
+          ! grep -F 'YK.setAdminCode' reception.html
+
+      - name: Commit R3 frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "dpro-product-ready-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add config.js reception.html system-check.html
+          if ! git diff --cached --quiet; then
+            git commit -m "YAKINIKU R3: wire reception to individual staff session"
+            git push
+          fi
+          echo "R3_SOURCE_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Wait for GitHub Pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE='https://dpromstk2000-lab.github.io/dpro-yakiniku-line-liff'
+          ok=0
+          for i in $(seq 1 36); do
+            cfg="$(curl -fsSL "${BASE}/config.js?r3=${GITHUB_RUN_ID}-${i}" || true)"
+            rec="$(curl -fsSL "${BASE}/reception.html?r3=${GITHUB_RUN_ID}-${i}" || true)"
+            if echo "$cfg" | grep -Fq 'YAKINIKU-R3-FRONTEND-PRODUCT-READY-20260824' &&
+               echo "$rec" | grep -Fq 'id="staffCode"' &&
+               ! echo "$rec" | grep -Fq 'id="adminCode"'; then
+              ok=1; break
+            fi
+            sleep 10
+          done
+          [ "$ok" = "1" ] || exit 1
+
+      - name: R3 runtime and staff bridge proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p product-ready-evidence/yakiniku-r3
+          GW='https://cbknucemarcpbscirzyv.supabase.co/functions/v1/yakiniku-product-ready'
+          SHOP='dpro_yakiniku_demo'
+
+          code="$(curl -sS --retry 3 --retry-delay 2 -o /tmp/health.json -w '%{http_code}' "${GW}/api/health?shop_code=${SHOP}&r3=${GITHUB_RUN_ID}")"
+          test "$code" = "200"
+          code="$(curl -sS --retry 3 --retry-delay 2 -o /tmp/pr.json -w '%{http_code}' "${GW}/api/product-ready/check?shop_code=${SHOP}&r3=${GITHUB_RUN_ID}")"
+          test "$code" = "200"
+
+          python - <<'PY'
+          import json
+          h=json.load(open('/tmp/health.json'))
+          p=json.load(open('/tmp/pr.json'))
+          assert h.get('ok') is True
+          assert h.get('version') == 'YAKINIKU-R3-ADAPTER-PRODUCT-READY-20260824'
+          assert h.get('frontend_version') == 'YAKINIKU-R3-FRONTEND-PRODUCT-READY-20260824'
+          assert h.get('staff_bridge',{}).get('individual_session') is True
+          assert p.get('ok') is True
+          assert p.get('adapter_version') == 'YAKINIKU-R3-ADAPTER-PRODUCT-READY-20260824'
+          assert p.get('line',{}).get('verified_sub_authority') is True
+          assert p.get('line',{}).get('aud_exact_required') is True
+          assert p.get('line',{}).get('future_exp_required') is True
+          assert p.get('line',{}).get('raw_x_line_user_id_authority') is False
+          assert p.get('line',{}).get('production_fail_close') is True
+          assert p.get('staff_bridge',{}).get('capability_map') is True
+          assert p.get('auth',{}).get('staff_queue_write_allowed') is True
+          assert p.get('auth',{}).get('staff_owner_settings_denied') is True
+          assert p.get('auth',{}).get('post_revoke_denied') is True
+          PY
+
+          code="$(curl -sS -o /tmp/staff-session.json -w '%{http_code}' -H 'content-type: application/json' \
+            -d '{"shop_code":"dpro_yakiniku_demo","staff_code":"ST002","pin":"2468","ttl_minutes":15}' \
+            "${GW}/api/staff/session?shop_code=${SHOP}")"
+          test "$code" = "200"
+
+          TOKEN="$(python - <<'PY'
+          import json
+          d=json.load(open('/tmp/staff-session.json'))
+          assert d.get('ok') is True and d.get('token')
+          assert 'queue_write' in (d.get('capabilities') or [])
+          assert 'owner_settings' not in (d.get('capabilities') or [])
+          print(d['token'])
+          PY
+          )"
+
+          code="$(curl -sS -o /tmp/cap-allow.json -w '%{http_code}' -H "x-staff-token: ${TOKEN}" "${GW}/api/staff/session?shop_code=${SHOP}&capability=queue_write")"
+          test "$code" = "200"
+          code="$(curl -sS -o /tmp/cap-deny.json -w '%{http_code}' -H "x-staff-token: ${TOKEN}" "${GW}/api/staff/session?shop_code=${SHOP}&capability=owner_settings")"
+          test "$code" = "200"
+
+          python - <<'PY'
+          import json
+          a=json.load(open('/tmp/cap-allow.json')); d=json.load(open('/tmp/cap-deny.json'))
+          assert a.get('ok') is True and a.get('authorized') is True
+          assert d.get('ok') is True and d.get('authorized') is False
+          PY
+
+          for path in settings customers reservations wait; do
+            code="$(curl -sS -o "/tmp/staff-${path}.json" -w '%{http_code}' -H "x-staff-token: ${TOKEN}" \
+              "${GW}/api/admin/${path}?shop_code=${SHOP}&limit=5")"
+            test "$code" = "200"
+          done
+
+          code="$(curl -sS -o /tmp/cors-negative.json -w '%{http_code}' -H 'Origin: https://evil.example' "${GW}/api/health?shop_code=${SHOP}")"
+          test "$code" = "403"
+
+          curl -sS -X DELETE -H "x-staff-token: ${TOKEN}" "${GW}/api/staff/session?shop_code=${SHOP}" > /tmp/staff-revoke.json
+          python - <<'PY'
+          import json
+          d=json.load(open('/tmp/staff-revoke.json'))
+          assert d.get('ok') is True and d.get('revoked') is True
+          PY
+
+          cp /tmp/health.json product-ready-evidence/yakiniku-r3/health.json
+          cp /tmp/pr.json product-ready-evidence/yakiniku-r3/product-ready.json
+          cp /tmp/cap-allow.json product-ready-evidence/yakiniku-r3/staff-capability-allow.json
+          cp /tmp/cap-deny.json product-ready-evidence/yakiniku-r3/staff-capability-deny.json
+          cp /tmp/staff-revoke.json product-ready-evidence/yakiniku-r3/staff-revoke.json
+
+      - name: Install Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/yakiniku-r3
+          cd /tmp/yakiniku-r3
+          npm init -y >/dev/null 2>&1
+          npm install --no-audit --no-fund playwright@1.55.0
+          npx playwright install --with-deps chromium
+
+      - name: Fresh Chromium matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p product-ready-evidence/yakiniku-r3/screenshots
+          cat > /tmp/yakiniku-r3/qa.mjs <<'EOF'
+          import { chromium } from 'playwright';
+          import fs from 'fs';
+
+          const BASE='https://dpromstk2000-lab.github.io/dpro-yakiniku-line-liff/';
+          const cases=[
+            {key:'pc1440-owner',file:'owner.html?demo=1',width:1440,height:1000},
+            {key:'mobile390-index',file:'index.html?demo=1',width:390,height:844},
+            {key:'mobile320-member',file:'member.html?demo=1',width:320,height:720},
+            {key:'ipad1024-owner',file:'owner-ipad.html?demo=1',width:1024,height:768},
+            {key:'ipad1024-reception',file:'reception.html?demo=1',width:1024,height:768,staff:true},
+            {key:'pc1440-system-check',file:'system-check.html?demo=1',width:1440,height:1000}
+          ];
+          const blocking=/(ReferenceError|TypeError|SyntaxError|Uncaught|is not defined|Cannot read (properties|property)|Failed to execute)/i;
+          const technical=/(SUPABASE_SERVICE_ROLE_KEY|service[_ -]?role[_ -]?key|channel[_ -]?secret|stack trace|ReferenceError:|TypeError:|SyntaxError:)/i;
+          const browser=await chromium.launch({headless:true});
+          const results=[]; let failed=false;
+
+          for(const c of cases){
+            const ctx=await browser.newContext({viewport:{width:c.width,height:c.height},deviceScaleFactor:1});
+            const page=await ctx.newPage();
+            const pageErrors=[],consoleErrors=[],httpErrors=[];
+            page.on('pageerror',e=>pageErrors.push(String(e)));
+            page.on('console',m=>{if(m.type()==='error')consoleErrors.push(m.text())});
+            page.on('response',r=>{if(r.status()>=400)httpErrors.push({status:r.status(),url:r.url(),resourceType:r.request().resourceType()})});
+            let status=0,navigationError='',staffConnected=null;
+            try{
+              const resp=await page.goto(BASE+c.file+(c.file.includes('?')?'&':'?')+'r3='+Date.now(),{waitUntil:'domcontentloaded',timeout:60000});
+              status=resp?.status()||0; await page.waitForTimeout(3000);
+              if(c.staff){
+                await page.fill('#staffCode','ST002');
+                await page.fill('#staffPin','2468');
+                await page.click('#connectBtn');
+                await page.waitForTimeout(3500);
+                staffConnected=await page.evaluate(()=>!!document.querySelector('#staffCode')&&!document.querySelector('#adminCode')&&(document.querySelector('#brandName')?.textContent||'').includes('DPRO'));
+              }
+            }catch(e){navigationError=String(e)}
+            const metrics=navigationError?null:await page.evaluate(()=>{
+              const de=document.documentElement,b=document.body;
+              return {innerWidth:innerWidth,scrollWidth:Math.max(de?.scrollWidth||0,b?.scrollWidth||0),text:(b?.innerText||'').slice(0,250000)};
+            });
+            const overflow=metrics?metrics.scrollWidth>metrics.innerWidth+1:true;
+            const blockingConsoleErrors=consoleErrors.filter(x=>blocking.test(x));
+            const criticalResourceErrors=httpErrors.filter(x=>['document','script','stylesheet'].includes(x.resourceType));
+            const technicalExposure=metrics?technical.test(metrics.text):true;
+            const rec={...c,url:BASE+c.file,httpStatus:status,navigationError,overflow,
+              innerWidth:metrics?.innerWidth??0,scrollWidth:metrics?.scrollWidth??0,pageErrors,consoleErrors,
+              blockingConsoleErrors,httpErrors,criticalResourceErrors,technicalExposure,staffConnected};
+            rec.ok=!navigationError&&status===200&&!overflow&&pageErrors.length===0&&blockingConsoleErrors.length===0&&criticalResourceErrors.length===0&&!technicalExposure&&(!c.staff||staffConnected===true);
+            if(!rec.ok)failed=true; results.push(rec);
+            if(!navigationError)await page.screenshot({path:`product-ready-evidence/yakiniku-r3/screenshots/${c.key}.png`,fullPage:true});
+            await ctx.close();
+          }
+          await browser.close();
+          const summary={ok:!failed,checkedAt:new Date().toISOString(),sourceHead:process.env.R3_SOURCE_HEAD||null,
+            adapterVersion:'YAKINIKU-R3-ADAPTER-PRODUCT-READY-20260824',
+            frontendVersion:'YAKINIKU-R3-FRONTEND-PRODUCT-READY-20260824',
+            databaseVersion:'YAKINIKU-PR-R2-DB-20260824',
+            total:results.length,passed:results.filter(x=>x.ok).length,failed:results.filter(x=>!x.ok).length,results};
+          fs.writeFileSync('product-ready-evidence/yakiniku-r3/browser-final.json',JSON.stringify(summary,null,2)+'\n');
+          console.log(JSON.stringify({ok:summary.ok,total:summary.total,passed:summary.passed,failed:summary.failed},null,2));
+          process.exit(summary.ok?0:2);
+          EOF
+          set +e
+          node /tmp/yakiniku-r3/qa.mjs
+          rc=$?
+          set -e
+          echo "QA_EXIT=$rc" >> "$GITHUB_ENV"
+
+      - name: Build final R3 summary
+        if: always()
+        shell: python
+        run: |
+          import json,pathlib,datetime,os
+          root=pathlib.Path('product-ready-evidence/yakiniku-r3')
+          def read(name):
+              p=root/name
+              return json.loads(p.read_text()) if p.exists() else {'ok':False}
+          h=read('health.json'); pr=read('product-ready.json'); br=read('browser-final.json')
+          allow=read('staff-capability-allow.json'); deny=read('staff-capability-deny.json'); revoke=read('staff-revoke.json')
+          out={'ok':bool(h.get('ok') is True and pr.get('ok') is True and br.get('ok') is True and allow.get('authorized') is True and deny.get('authorized') is False and revoke.get('revoked') is True),
+            'checkedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceHead':os.getenv('R3_SOURCE_HEAD'),
+            'adapterVersion':'YAKINIKU-R3-ADAPTER-PRODUCT-READY-20260824','frontendVersion':'YAKINIKU-R3-FRONTEND-PRODUCT-READY-20260824',
+            'closesReadyItems':['READY-018','READY-019','READY-020','READY-021','READY-041'],'ready039AlreadyCentralPass':True,'finalLockSelfConfirmed':False}
+          root.mkdir(parents=True,exist_ok=True); (root/'final.json').write_text(json.dumps(out,indent=2)+'\n'); print(json.dumps(out,indent=2))
+
+      - name: Commit R3 evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f product-ready-evidence/yakiniku-r3/final.json
+          git config user.name "dpro-product-ready-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add product-ready-evidence/yakiniku-r3
+          if ! git diff --cached --quiet; then git commit -m "Publish YAKINIKU R3 Product READY evidence"; fi
+          git pull --rebase
+          git push
+
+      - name: PASS cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          d=json.load(open('product-ready-evidence/yakiniku-r3/final.json'))
+          assert d.get('ok') is True, d
+          PY
+          test "${QA_EXIT:-1}" = "0"
+          git pull --rebase
+          git config user.name "dpro-product-ready-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git rm -f .github/workflows/STEP-YAKINIKU-PRODUCT-READY-R3-STAFF-FINAL.yml
+          git commit -m "Complete YAKINIKU Product READY R3 final gate"
+          git push
