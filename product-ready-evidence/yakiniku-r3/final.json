@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "checkedAt": "2026-08-24T08:15:26.123917+00:00",
+  "sourceHead": "81acdc67de68545673f06b337d1ad20641236e34",
+  "adapterVersion": "YAKINIKU-R3-ADAPTER-PRODUCT-READY-20260824",
+  "frontendVersion": "YAKINIKU-R3-FRONTEND-PRODUCT-READY-20260824",
+  "closesReadyItems": [
+    "READY-018",
+    "READY-019",
+    "READY-020",
+    "READY-021",
+    "READY-041"
+  ],
+  "ready039AlreadyCentralPass": true,
+  "finalLockSelfConfirmed": false
+}

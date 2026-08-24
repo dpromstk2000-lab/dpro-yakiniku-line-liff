@@ -1,0 +1,1 @@
+{"ok":true,"staff_id":"26d7e594-920c-4fba-9c92-605461002566","shop_code":"dpro_yakiniku_demo","authorized":true,"expires_at":"2026-08-24T08:29:25.627686+00:00","capabilities":["dashboard","reservation_read","reservation_write","queue_read","queue_write","seat","customer_read","critical_audit"]}
