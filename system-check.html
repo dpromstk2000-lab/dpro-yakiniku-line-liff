@@ -204,29 +204,29 @@ async function run() {
       YK.adminApi("/api/admin/phone-normalize-check"),
       YK.adminApi("/api/admin/analytics",{query:{days:30}})
     ]);
-    setCheck("api", health.ok && health.version.includes("YAKINIKU-7") ? "ok" : "ng", `${health.version}・${health.elapsed_ms}ms`);
-    setCheck("db", health.database?.ok ? "ok" : "ng", health.database?.version || "DB確認不可");
-    setCheck("shop", health.production_guard ? "ok" : "ng", `${health.database?.shop?.shop_name || ""}・本番保護 ${health.production_guard ? "ON" : "OFF"}`);
+    setCheck("api", health.ok && ((health.legacy_worker?.data||health).version||"").includes("YAKINIKU-7") ? "ok" : "ng", `${(health.legacy_worker?.data||health).version}・${health.legacy_worker?.elapsed_ms||health.elapsed_ms||0}ms`);
+    setCheck("db", (health.legacy_worker?.data||health).database?.ok ? "ok" : "ng", (health.legacy_worker?.data||health).database?.version || "DB確認不可");
+    setCheck("shop", (health.legacy_worker?.data||health).production_guard ? "ok" : "ng", `${(health.legacy_worker?.data||health).database?.shop?.shop_name || ""}・本番保護 ${(health.legacy_worker?.data||health).production_guard ? "ON" : "OFF"}`);
     const timeIsHalfHour=(value)=>value==null||value===""||/^([01]\d|2[0-3]):(00|30)(?::00)?$/.test(String(value));
     const businessRows=shop.business_hours||[];
     const specialRows=shop.special_dates||[];
     const hoursValid=businessRows.length>=7&&businessRows.every(row=>row.is_closed||(timeIsHalfHour(row.open_time)&&timeIsHalfHour(row.close_time)&&timeIsHalfHour(row.last_reception_time)))&&specialRows.every(row=>row.is_closed||(timeIsHalfHour(row.open_time)&&timeIsHalfHour(row.close_time)&&timeIsHalfHour(row.last_reception_time)));
     setCheck("hours",hoursValid?"ok":"ng",hoursValid?`${businessRows.length}件・全時刻30分単位`:"00分・30分以外の設定があります");
-    setCheck("tables", check.worker_checks?.table_master && health.database?.features?.table_overlap_guard ? "ok" : "ng", `${health.database?.counts?.tables || 0}卓・重複防止`);
+    setCheck("tables", check.worker_checks?.table_master && (health.legacy_worker?.data||health).database?.features?.table_overlap_guard ? "ok" : "ng", `${(health.legacy_worker?.data||health).database?.counts?.tables || 0}卓・重複防止`);
     setCheck("queue", check.worker_checks?.wait_estimate_rpc ? "ok" : "ng", check.wait_estimate?.display || "待ち時間確認不可");
     setCheck("phone", phone.ok ? "ok" : "ng", phone.ok ? "5形式を同一判定" : "要確認");
-    setCheck("slot", check.worker_checks?.thirty_minute_slots ? "ok" : "ng", `${health.database?.shop?.default_slot_minutes || "－"}分単位`);
+    setCheck("slot", check.worker_checks?.thirty_minute_slots ? "ok" : "ng", `${(health.legacy_worker?.data||health).database?.shop?.default_slot_minutes || "－"}分単位`);
     setCheck("dashboard", check.worker_checks?.dashboard_view ? "ok" : "ng", `予約${dash.summary?.reservation_groups || 0}組・待ち${dash.summary?.waiting_groups || 0}組`);
     setCheck("public", shop.shop?.shop_code ? "ok" : "ng", shop.shop?.shop_name || "公開情報なし");
     setCheck("display", display.business_date ? "ok" : "ng", `呼出${display.calling?.length || 0}件`);
     const links = YK.queryAll("[data-page]").length;
     setCheck("ui", links >= 8 ? "ok" : "ng", `${links}画面・電話予約・マスター編集対応`);
-    setCheck("change",health.features?.reservation_change?"ok":"ng",health.features?.reservation_change?"本人確認・トランザクション席再割当":"未対応");
-    setCheck("restore_api",health.features?.wait_restore?"ok":"ng",health.features?.wait_restore?"元順・最後尾への復活対応":"未対応");
+    setCheck("change",(health.legacy_worker?.data||health).features?.reservation_change?"ok":"ng",(health.legacy_worker?.data||health).features?.reservation_change?"本人確認・トランザクション席再割当":"未対応");
+    setCheck("restore_api",(health.legacy_worker?.data||health).features?.wait_restore?"ok":"ng",(health.legacy_worker?.data||health).features?.wait_restore?"元順・最後尾への復活対応":"未対応");
     setCheck("analytics",analytics.method==="operational_analytics_v1"?"ok":"ng",analytics.method==="operational_analytics_v1"?`直近${analytics.range.days}日を集計`:`分析API要確認`);
     log(`総合判定：${check.ok ? "正常" : "要確認"}`);
-    log(`Worker：${health.version}`);
-    log(`DB：${health.database?.version}`);
+    log(`Worker：${(health.legacy_worker?.data||health).version}`);
+    log(`DB：${(health.legacy_worker?.data||health).database?.version}`);
   } catch (error) {
     Object.keys(state).forEach((id) => {
       if (state[id].status === "run") setCheck(id, "ng", error.message);

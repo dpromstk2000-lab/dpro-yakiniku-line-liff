@@ -6,7 +6,7 @@
 <div class="top-actions"><a class="btn outline small-btn" data-page="ownerIpad">スタッフ画面</a></div></div></header>
 <main class="page">
 <section class="hero"><div class="hero-grid"><div><p class="eyebrow">RECEPTION IPAD</p><h1>店頭受付</h1><p>既存顧客を検索して、予約確認・飛び込み受付をすばやく行います。</p></div><span class="hero-badge">入口iPad</span></div></section>
-<section class="panel authbar"><label class="field"><span class="field-label">管理コード</span><input id="adminCode" class="input" type="password" inputmode="numeric" autocomplete="off"></label><button id="connectBtn" class="btn green">接続</button><button id="clearCodeBtn" class="btn sub">削除</button></section>
+<section class="panel authbar"><label class="field"><span class="field-label">スタッフコード</span><input id="staffCode" class="input" autocomplete="username" placeholder="例: ST002"></label><label class="field"><span class="field-label">スタッフPIN</span><input id="staffPin" class="input" type="password" inputmode="numeric" autocomplete="current-password"></label><button id="connectBtn" class="btn green">スタッフ接続</button><button id="clearCodeBtn" class="btn sub">ログアウト</button></section>
 <div class="tabs panel" style="padding:12px"><button class="tab active" data-tab="walkin">予約なし・順番受付</button><button class="tab" data-tab="lookup">予約済み検索</button><button class="tab" data-tab="queue">現在の受付</button></div>
 <section id="tab-walkin" class="tab-panel active">
 <form id="walkinForm" class="panel"><div class="panel-title"><div><h2>予約なしのお客様</h2><div class="small">既存顧客を選ぶと氏名・電話番号・配慮事項を自動入力します。</div></div></div>
@@ -24,24 +24,55 @@
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script><script src="config.js"></script><script src="common.js"></script>
 <script>
 const $=YK.byId;let connected=false,shop=null,customerCache=[];
+const staffTokenKey=`dpro_yakiniku_staff_session_${YK.shopCode}`;
+let memoryStaffToken="";
+function saveStaffToken(value){
+  memoryStaffToken=String(value||"");
+  try{if(memoryStaffToken)sessionStorage.setItem(staffTokenKey,memoryStaffToken);else sessionStorage.removeItem(staffTokenKey)}catch{}
+}
+function getStaffToken(){
+  try{return sessionStorage.getItem(staffTokenKey)||memoryStaffToken||""}catch{return memoryStaffToken||""}
+}
+async function staffApi(path,options={}){
+  const token=getStaffToken();
+  if(!token)throw new Error("スタッフ認証を行ってください");
+  return YK.api(path,{...options,headers:{"x-staff-token":token,...(options.headers||{})}});
+}
 function options(max,start=0){return Array.from({length:max-start+1},(_,i)=>`<option value="${i+start}">${i+start}</option>`).join("")}
-$("rAdults").innerHTML=options(20,1);$("rAdults").value=2;$("rChildren").innerHTML=options(10);$("rInfants").innerHTML=options(10);$("rChairs").innerHTML=options(10);$("rStrollers").innerHTML=options(10);YK.ensureAdminInput($("adminCode"));
+$("rAdults").innerHTML=options(20,1);$("rAdults").value=2;$("rChildren").innerHTML=options(10);$("rInfants").innerHTML=options(10);$("rChairs").innerHTML=options(10);$("rStrollers").innerHTML=options(10);
 YK.queryAll(".tab").forEach(b=>b.onclick=()=>{YK.queryAll(".tab").forEach(x=>x.classList.remove("active"));YK.queryAll(".tab-panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$(`tab-${b.dataset.tab}`).classList.add("active");if(b.dataset.tab==="queue")loadQueue()});
-$("clearCodeBtn").onclick=()=>{YK.clearAdminCode();$("adminCode").value="";connected=false;YK.toast("管理コードを削除しました")};
+$("clearCodeBtn").onclick=async()=>{
+  const token=getStaffToken();
+  if(token){try{await YK.api("/api/staff/session",{method:"DELETE",headers:{"x-staff-token":token}})}catch{}}
+  saveStaffToken("");$("staffPin").value="";connected=false;YK.toast("スタッフ接続を解除しました");
+};
 $("connectBtn").onclick=connect;
 async function connect(){
- YK.setAdminCode($("adminCode").value);
- try{const d=await YK.adminApi("/api/admin/settings");connected=true;shop=d;$("brandName").textContent=d.shop.shop_name;$("rSeat").innerHTML='<option value="any">どこでもよい</option>'+d.seating_areas.map(a=>`<option value="${a.seat_type}">${YK.esc(a.area_name)}</option>`).join("");YK.toast("店舗へ接続しました","good");loadQueue()}catch(e){connected=false;YK.showError(e)}
+  const staffCode=$("staffCode").value.trim();
+  const pin=$("staffPin").value.trim();
+  if(!staffCode||!pin){YK.toast("スタッフコードとPINを入力してください","bad");return}
+  try{
+    const session=await YK.api("/api/staff/session",{method:"POST",body:{staff_code:staffCode,pin,ttl_minutes:480}});
+    if(!session.token)throw new Error("スタッフセッションを開始できませんでした");
+    saveStaffToken(session.token);
+    $("staffPin").value="";
+    const d=await staffApi("/api/admin/settings");
+    connected=true;shop=d;
+    $("brandName").textContent=d.shop.shop_name;
+    $("rSeat").innerHTML='<option value="any">どこでもよい</option>'+d.seating_areas.map(a=>`<option value="${a.seat_type}">${YK.esc(a.area_name)}</option>`).join("");
+    YK.toast(`${session.staff?.staff_name||staffCode} として接続しました`,"good");
+    loadQueue();
+  }catch(e){saveStaffToken("");connected=false;YK.showError(e)}
 }
-$("customerSearchBtn").onclick=async()=>{if(!connected){YK.toast("先に接続してください","bad");return}try{const d=await YK.adminApi("/api/admin/customers",{query:{q:$("customerSearchQ").value,limit:20}});customerCache=d.customers;$("customerSearchResults").innerHTML=d.customers.length?d.customers.map(c=>`<button type="button" class="card" style="text-align:left;width:100%" data-customer="${c.id}"><strong>${YK.esc(c.customer_name)}</strong><div class="small">${YK.esc(c.customer_code)}・${YK.esc(c.phone)}・来店${c.visit_count}回</div></button>`).join(""):'<div class="empty">該当する顧客はいません。</div>';YK.queryAll("[data-customer]",$("customerSearchResults")).forEach(b=>b.onclick=()=>selectCustomer(b.dataset.customer))}catch(e){YK.showError(e)}};
+$("customerSearchBtn").onclick=async()=>{if(!connected){YK.toast("先に接続してください","bad");return}try{const d=await staffApi("/api/admin/customers",{query:{q:$("customerSearchQ").value,limit:20}});customerCache=d.customers;$("customerSearchResults").innerHTML=d.customers.length?d.customers.map(c=>`<button type="button" class="card" style="text-align:left;width:100%" data-customer="${c.id}"><strong>${YK.esc(c.customer_name)}</strong><div class="small">${YK.esc(c.customer_code)}・${YK.esc(c.phone)}・来店${c.visit_count}回</div></button>`).join(""):'<div class="empty">該当する顧客はいません。</div>';YK.queryAll("[data-customer]",$("customerSearchResults")).forEach(b=>b.onclick=()=>selectCustomer(b.dataset.customer))}catch(e){YK.showError(e)}};
 function selectCustomer(id){const c=customerCache.find(x=>x.id===id);if(!c)return;$("customerId").value=c.id;const f=$("walkinForm").elements;f.customer_name.value=c.customer_name||"";f.phone.value=c.phone||"";$("selectedCustomer").classList.remove("hidden");$("selectedCustomer").innerHTML=`<strong>${YK.esc(c.customer_name)} 様を選択中</strong><div class="small">${YK.esc(c.customer_code)}・${YK.esc(c.phone)}・来店${c.visit_count}回</div>${c.allergy_notes?`<div class="notice bad">アレルギー：${YK.esc(c.allergy_notes)}</div>`:""}${c.internal_note?`<div class="notice">内部注意：${YK.esc(c.internal_note)}</div>`:""}<button type="button" class="btn sub small-btn" style="margin-top:8px" onclick="clearCustomer()">選択解除</button>`;$("customerSearchResults").innerHTML="";if(c.allergy_notes)$("walkinNote").value=`アレルギー確認：${c.allergy_notes}`;}
 function clearCustomer(){$("customerId").value="";$("selectedCustomer").classList.add("hidden");$("selectedCustomer").innerHTML=""}
 $("walkinForm").onsubmit=async e=>{
  e.preventDefault();if(!connected){YK.toast("先に接続してください","bad");return}if(!YK.assertWritable())return;const data=YK.formObject(e.currentTarget);["adults","children","infants","child_chairs","stroller_count"].forEach(k=>data[k]=YK.toInt(data[k]));data.source="reception";const btn=$("walkinBtn");YK.setBusy(btn,true,"受付中…");
- try{const r=await YK.adminApi("/api/admin/wait",{method:"POST",body:data});$("receptionResult").classList.remove("hidden");$("receptionResult").innerHTML=`<div class="queue-hero"><div class="small" style="color:#ead9d2">受付番号</div><div class="queue-number">${YK.esc(r.wait_entry.ticket_code)}</div><div class="queue-wait">${YK.esc(r.display)}</div></div>`;e.currentTarget.reset();$("rAdults").value=2;clearCustomer();loadQueue()}catch(err){YK.showError(err)}finally{YK.setBusy(btn,false)}
+ try{const r=await staffApi("/api/admin/wait",{method:"POST",body:data});$("receptionResult").classList.remove("hidden");$("receptionResult").innerHTML=`<div class="queue-hero"><div class="small" style="color:#ead9d2">受付番号</div><div class="queue-number">${YK.esc(r.wait_entry.ticket_code)}</div><div class="queue-wait">${YK.esc(r.display)}</div></div>`;e.currentTarget.reset();$("rAdults").value=2;clearCustomer();loadQueue()}catch(err){YK.showError(err)}finally{YK.setBusy(btn,false)}
 };
-$("lookupBtn").onclick=async()=>{if(!connected)return;try{const d=await YK.adminApi("/api/admin/reservations",{query:{q:$("lookupQ").value,date:YK.todayJst(),limit:50}});$("lookupResults").innerHTML=d.reservations.length?d.reservations.map(r=>`<article class="card"><div class="card-head"><div><h3>${YK.esc(r.customer?.customer_name||"お客様")}</h3><div class="small">${YK.esc(r.reservation_code)}・${YK.dateJp(r.start_at)}</div></div>${YK.statusChip(r.status)}</div><div class="card-meta"><span>${YK.partyText(r)}</span><span>${YK.esc(r.customer?.phone||"")}</span><span>${YK.seatLabel(r.seat_preference)}</span></div><div class="card-actions">${["request","confirmed","checked_in"].includes(r.status)?`<button class="btn green small-btn" onclick="markArrived('${r.id}')">到着受付</button>`:""}</div></article>`).join(""):'<div class="empty">本日の該当予約はありません。</div>'}catch(e){YK.showError(e)}};
-async function markArrived(id){if(!YK.assertWritable())return;try{await YK.adminApi(`/api/admin/reservations/${id}/status`,{method:"PATCH",body:{status:"arrived",note:"店頭受付で到着"}});YK.toast("到着受付しました","good");$("lookupBtn").click()}catch(e){YK.showError(e)}}
-async function loadQueue(){if(!connected)return;try{const d=await YK.adminApi("/api/admin/wait");$("queueList").innerHTML=d.wait_entries.length?`<div class="list">${d.wait_entries.map(w=>`<article class="card"><div class="card-head"><div><h3>${YK.esc(w.ticket_code)}　${YK.esc(w.customer_name)}</h3><div class="small">${YK.partyText(w)}・${YK.seatLabel(w.seat_preference)}</div></div>${YK.statusChip(w.status,"wait")}</div></article>`).join("")}</div>`:'<div class="empty">現在の受付はありません。</div>'}catch(e){$("queueList").innerHTML=`<div class="notice bad">${YK.esc(e.message)}</div>`}}
-$("reloadQueueBtn").onclick=loadQueue;if(YK.demoView)connect();setInterval(loadQueue,30000);
+$("lookupBtn").onclick=async()=>{if(!connected)return;try{const d=await staffApi("/api/admin/reservations",{query:{q:$("lookupQ").value,date:YK.todayJst(),limit:50}});$("lookupResults").innerHTML=d.reservations.length?d.reservations.map(r=>`<article class="card"><div class="card-head"><div><h3>${YK.esc(r.customer?.customer_name||"お客様")}</h3><div class="small">${YK.esc(r.reservation_code)}・${YK.dateJp(r.start_at)}</div></div>${YK.statusChip(r.status)}</div><div class="card-meta"><span>${YK.partyText(r)}</span><span>${YK.esc(r.customer?.phone||"")}</span><span>${YK.seatLabel(r.seat_preference)}</span></div><div class="card-actions">${["request","confirmed","checked_in"].includes(r.status)?`<button class="btn green small-btn" onclick="markArrived('${r.id}')">到着受付</button>`:""}</div></article>`).join(""):'<div class="empty">本日の該当予約はありません。</div>'}catch(e){YK.showError(e)}};
+async function markArrived(id){if(!YK.assertWritable())return;try{await staffApi(`/api/admin/reservations/${id}/status`,{method:"PATCH",body:{status:"arrived",note:"店頭受付で到着"}});YK.toast("到着受付しました","good");$("lookupBtn").click()}catch(e){YK.showError(e)}}
+async function loadQueue(){if(!connected)return;try{const d=await staffApi("/api/admin/wait");$("queueList").innerHTML=d.wait_entries.length?`<div class="list">${d.wait_entries.map(w=>`<article class="card"><div class="card-head"><div><h3>${YK.esc(w.ticket_code)}　${YK.esc(w.customer_name)}</h3><div class="small">${YK.partyText(w)}・${YK.seatLabel(w.seat_preference)}</div></div>${YK.statusChip(w.status,"wait")}</div></article>`).join("")}</div>`:'<div class="empty">現在の受付はありません。</div>'}catch(e){$("queueList").innerHTML=`<div class="notice bad">${YK.esc(e.message)}</div>`}}
+$("reloadQueueBtn").onclick=loadQueue;if(YK.demoView){$("staffCode").value="ST002";YK.toast("デモ受付：スタッフコード ST002 / PIN 2468 で確認できます")}setInterval(loadQueue,30000);
 </script></body></html>
