@@ -27,3 +27,6 @@ window.DPRO_YAKINIKU_CONFIG = Object.freeze({
     green: "#397154"
   })
 });
+
+// DPRO Tutorial R3 loader (Tutorial-only; business config values above are unchanged).
+(()=>{const r=location.pathname.endsWith("/")?"index.html":(location.pathname.split("/").filter(Boolean).pop()||"index.html").toLowerCase();const ok=new Set(["index.html","reserve.html","wait.html","member.html","reception.html","owner-ipad.html","owner.html","system-check.html"]);if(!ok.has(r))return;if(!document.querySelector('link[data-dpro-tutorial="1"]')){const l=document.createElement("link");l.rel="stylesheet";l.href="tutorial.css";l.dataset.dproTutorial="1";document.head.appendChild(l)}if(!document.querySelector('script[data-dpro-tutorial="1"]')){const s=document.createElement("script");s.src="tutorial.js";s.defer=true;s.dataset.dproTutorial="1";document.head.appendChild(s)}})();
