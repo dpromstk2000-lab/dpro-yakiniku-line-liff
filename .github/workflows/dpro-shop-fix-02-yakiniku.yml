@@ -1,0 +1,94 @@
+name: "DPRO SHOP Fix 02 YAKINIKU"
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/dpro-shop-fix-02-yakiniku.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "dpro-shop-fix-02-yakiniku"
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify audited source SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          check() {
+            path="$1"; expected="$2"
+            test -f "$path" || { echo "Missing target: $path"; exit 31; }
+            got="$(git hash-object "$path")"
+            echo "$path  $got"
+            test "$got" = "$expected" || { echo "SOURCE SHA MISMATCH: $path expected=$expected got=$got"; exit 32; }
+          }
+          check 'owner.html' 'a0dcac1686d2b6c1a80170c19a211b9ddb53a5a7'
+          check 'owner-ipad.html' '77a556fd3dffc61ece7bc3c67bc25e529d93b5ef'
+
+      - name: Apply narrow confirmed fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, sys
+          
+          def read(path):
+              return Path(path).read_text(encoding="utf-8")
+          
+          def write(path, text):
+              Path(path).write_text(text, encoding="utf-8")
+          
+          def replace_once(text, old, new, label):
+              n=text.count(old)
+              if n != 1:
+                  raise SystemExit(f"{label}: expected 1 exact match, found {n}")
+              return text.replace(old,new,1)
+          
+          def sub_once(text, pattern, repl, label, flags=0):
+              new,n=re.subn(pattern,repl,text,count=1,flags=flags)
+              if n != 1:
+                  raise SystemExit(f"{label}: expected 1 regex match, found {n}")
+              return new
+          
+          for p,fn,tail in [('owner.html','waitStatus','loadDashboard()'),('owner-ipad.html','setWait','loadAll()')]:
+              t=read(p)
+              old=f'''async function {fn}(id,status){{if(!YK.assertWritable())return;try{{await YK.adminApi(`/api/admin/wait/${{id}}/status`,{{method:"PATCH",body:{{status}}}});{tail}}}catch(e){{YK.showError(e)}}}}'''
+              new=f'''async function {fn}(id,status){{if(!YK.assertWritable())return;if(status==="cancelled"&&!confirm("順番受付を取り消しますか？"))return;try{{await YK.adminApi(`/api/admin/wait/${{id}}/status`,{{method:"PATCH",body:{{status}}}});{tail}}}catch(e){{YK.showError(e)}}}}'''
+              t=replace_once(t,old,new,f'YAKINIKU {fn}')
+              write(p,t)
+          PY
+
+      - name: Validate source diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check
+          git diff --stat
+          git diff -- "owner.html" "owner-ipad.html"
+          if git diff --quiet -- "owner.html" "owner-ipad.html"; then
+            echo "No source change was produced."
+            exit 41
+          fi
+
+      - name: Commit fix to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "owner.html" "owner-ipad.html"
+          git diff --cached --check
+          git commit -m "Fix YAKINIKU wait cancellation guard"
+          git push origin HEAD:main
