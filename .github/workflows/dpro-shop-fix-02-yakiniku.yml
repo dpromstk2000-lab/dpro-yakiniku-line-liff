@@ -42,32 +42,28 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re, sys
-          
-          def read(path):
-              return Path(path).read_text(encoding="utf-8")
-          
-          def write(path, text):
-              Path(path).write_text(text, encoding="utf-8")
-          
+
           def replace_once(text, old, new, label):
-              n=text.count(old)
-              if n != 1:
-                  raise SystemExit(f"{label}: expected 1 exact match, found {n}")
-              return text.replace(old,new,1)
-          
-          def sub_once(text, pattern, repl, label, flags=0):
-              new,n=re.subn(pattern,repl,text,count=1,flags=flags)
-              if n != 1:
-                  raise SystemExit(f"{label}: expected 1 regex match, found {n}")
-              return new
-          
-          for p,fn,tail in [('owner.html','waitStatus','loadDashboard()'),('owner-ipad.html','setWait','loadAll()')]:
-              t=read(p)
-              old=f'''async function {fn}(id,status){{if(!YK.assertWritable())return;try{{await YK.adminApi(`/api/admin/wait/${{id}}/status`,{{method:"PATCH",body:{{status}}}});{tail}}}catch(e){{YK.showError(e)}}}}'''
-              new=f'''async function {fn}(id,status){{if(!YK.assertWritable())return;if(status==="cancelled"&&!confirm("順番受付を取り消しますか？"))return;try{{await YK.adminApi(`/api/admin/wait/${{id}}/status`,{{method:"PATCH",body:{{status}}}});{tail}}}catch(e){{YK.showError(e)}}}}'''
-              t=replace_once(t,old,new,f'YAKINIKU {fn}')
-              write(p,t)
+              count = text.count(old)
+              if count != 1:
+                  raise SystemExit(f"{label}: expected 1 exact match, found {count}")
+              return text.replace(old, new, 1)
+
+          targets = [
+              ('owner.html', 'waitStatus', 'loadDashboard()'),
+              ('owner-ipad.html', 'setWait', 'loadAll()'),
+          ]
+
+          old_template = '''async function __FN__(id,status){if(!YK.assertWritable())return;try{await YK.adminApi(`/api/admin/wait/${id}/status`,{method:"PATCH",body:{status}});__TAIL__}catch(e){YK.showError(e)}}'''
+          new_template = '''async function __FN__(id,status){if(!YK.assertWritable())return;if(status==="cancelled"&&!confirm("順番受付を取り消しますか？"))return;try{await YK.adminApi(`/api/admin/wait/${id}/status`,{method:"PATCH",body:{status}});__TAIL__}catch(e){YK.showError(e)}}'''
+
+          for path, fn, tail in targets:
+              p = Path(path)
+              text = p.read_text(encoding='utf-8')
+              old = old_template.replace('__FN__', fn).replace('__TAIL__', tail)
+              new = new_template.replace('__FN__', fn).replace('__TAIL__', tail)
+              text = replace_once(text, old, new, f'YAKINIKU {fn}')
+              p.write_text(text, encoding='utf-8')
           PY
 
       - name: Validate source diff
@@ -77,10 +73,11 @@ jobs:
           git diff --check
           git diff --stat
           git diff -- "owner.html" "owner-ipad.html"
-          if git diff --quiet -- "owner.html" "owner-ipad.html"; then
-            echo "No source change was produced."
-            exit 41
-          fi
+          test "$(git diff --name-only | sort | tr '\n' ' ')" = "owner-ipad.html owner.html " || {
+            echo "Unexpected source diff detected."
+            git diff --name-only
+            exit 42
+          }
 
       - name: Commit fix to main
         shell: bash
