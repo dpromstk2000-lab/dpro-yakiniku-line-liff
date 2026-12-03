@@ -1,0 +1,94 @@
+name: DPRO YAKINIKU R1.02 compact owner header
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/dpro-yakiniku-r1-02-compact.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dpro-yakiniku-r1-02-compact
+  cancel-in-progress: false
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify, patch and publish only owner files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout --detach origin/main
+          check() { test "$(git hash-object "$1")" = "$2" || { echo "SOURCE SHA MISMATCH: $1"; exit 32; }; }
+          check owner.html 1e24b5fbdd5b0c492ff2fafd227bf4be3cc086f0
+          check owner-brushup.css 98913a63b646df2aa6e40e5b6a4ebc9d0a426430
+          cat > /tmp/yk_compact.css <<'CSS'
+          /* R1.02 compact owner header: connected state follows existing ownerArea visibility. */
+          .yk-owner-page .topbar-inner{max-width:1800px;min-height:60px;padding:7px 18px;gap:10px}
+          .yk-owner-page .brand-mark{width:42px;height:42px;font-size:22px;border-radius:12px}
+          .yk-owner-page .brand strong{font-size:18px}
+          .yk-owner-page .demo-banner{top:60px;padding:5px 12px;font-size:13px;line-height:1.45}
+          .yk-owner-page .yk-session-date,.yk-owner-page #ykTopLogout{display:none}
+          .yk-owner-page:has(#ownerArea:not(.hidden)) .yk-owner-r1>.hero,.yk-owner-page:has(#ownerArea:not(.hidden)) .yk-owner-r1>.authbar{display:none}
+          .yk-owner-page:has(#ownerArea:not(.hidden)) .yk-session-date{display:inline-flex;align-items:center;white-space:nowrap;font-size:14px;font-weight:800;color:var(--muted)}
+          .yk-owner-page:has(#ownerArea:not(.hidden)) #ykTopLogout{display:inline-flex;align-items:center;white-space:nowrap}
+          .yk-owner-page:has(#ownerArea:not(.hidden)) .yk-owner-r1{padding-top:10px}
+          .yk-owner-page .yk-owner-layout{scroll-margin-top:100px}
+          .yk-owner-page .yk-owner-layout .yk-side{top:100px;max-height:calc(100dvh - 112px)}
+          .yk-owner-page .yk-workspace>.tab-panel>.panel{padding:15px;margin-top:12px}
+          .yk-owner-page .yk-metrics button.metric{padding:12px 15px}
+          .yk-owner-page .quick-action{padding:12px}
+          @media(max-width:720px){.yk-owner-page .topbar-inner{flex-wrap:wrap;padding:6px 10px;min-height:0;gap:5px}.yk-owner-page .topbar{position:relative}.yk-owner-page .demo-banner{position:relative;top:auto}.yk-owner-page .top-actions{flex-wrap:wrap;gap:5px;width:100%}.yk-owner-page .top-actions .btn{font-size:13px;min-height:38px;padding:6px 9px}.yk-owner-page .yk-session-date{font-size:12px}.yk-owner-page .yk-owner-layout .yk-side{max-height:none;top:auto}.yk-owner-page .yk-owner-layout{scroll-margin-top:12px}.yk-owner-page .yk-workspace>.tab-panel>.panel{padding:12px}}
+          CSS
+          python3 - <<'PATCH'
+          from pathlib import Path
+          
+          def once(s,a,b):
+              assert s.count(a)==1, f'Unexpected anchor: {a[:100]}'
+              return s.replace(a,b,1)
+          p=Path('owner.html');s=p.read_text(encoding='utf-8')
+          s=once(s,'href="owner-brushup.css"></head><body>','href="owner-brushup.css?v=r1-02"></head><body class="yk-owner-page">')
+          s=once(s,'<div class="top-actions"><a class="btn outline small-btn" data-page="ownerIpad">','<div class="top-actions"><span class="yk-session-date" id="businessDate" aria-label="営業日">－</span><a class="btn outline small-btn" data-page="ownerIpad">')
+          s=once(s,'data-page="systemCheck">システム確認</a></div></div></header>','data-page="systemCheck">システム確認</a><button type="button" id="ykTopLogout" class="btn sub small-btn">ログアウト</button></div></div></header>')
+          s=once(s,'<span class="hero-badge" id="businessDate">－</span>','')
+          s=once(s,'let dash=null,settingsData=null,connected=false,phoneCustomer=null,phoneSlot=null;','let dash=null,settingsData=null,connected=false,phoneCustomer=null,phoneSlot=null,ykDashSeq=0;')
+          s=once(s,'$("clearBtn").onclick=()=>{YK.clearAdminCode();','$("clearBtn").onclick=()=>{ykDashSeq++;YK.clearAdminCode();')
+          s=once(s,'$("connectBtn").onclick=async()=>','$("ykTopLogout").onclick=()=>$("clearBtn").click();\n$("connectBtn").onclick=async()=>')
+          s=once(s,' try{dash=await YK.adminApi("/api/admin/dashboard");connected=true;',' const seq=++ykDashSeq;\n try{const data=await YK.adminApi("/api/admin/dashboard");if(seq!==ykDashSeq)return;dash=data;connected=true;')
+          s=once(s,'if(showToast)YK.toast("最新状況を取得しました","good")}catch(e){connected=false;YK.showError(e)}','if(showToast)YK.toast("最新状況を取得しました","good")}catch(e){if(seq!==ykDashSeq)return;connected=false;$("ownerArea").classList.add("hidden");ykReservationSeq++;document.dispatchEvent(new Event("yk-owner-logout"));YK.showError(e)}')
+          p.write_text(s.rstrip()+"\n",encoding='utf-8')
+          p=Path('owner-brushup.css');s=p.read_text(encoding='utf-8');assert 'R1.02 compact owner header' not in s
+          p.write_text(s.rstrip()+"\n\n"+Path('/tmp/yk_compact.css').read_text(encoding='utf-8').strip()+"\n",encoding='utf-8')
+          PATCH
+          python3 - <<'QA'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          import re, subprocess, tempfile
+          s=Path('owner.html').read_text(encoding='utf-8');css=Path('owner-brushup.css').read_text(encoding='utf-8')
+          class IDs(HTMLParser):
+              def __init__(self):super().__init__();self.ids=set()
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if 'id' in a:
+                      assert a['id'] not in self.ids,a['id'];self.ids.add(a['id'])
+          p=IDs();p.feed(s)
+          assert {'businessDate','ykTopLogout','clearBtn','connectBtn','ownerArea','ykCalendar','ykBack','ykGuideSlot','tab-settings','tab-analytics','tab-tables','tab-queue','tab-customers'} <= p.ids
+          assert '$("ykTopLogout").onclick=()=>$("clearBtn").click()' in s
+          assert 'if(seq!==ykDashSeq)return' in s
+          assert ':has(#ownerArea:not(.hidden))' in css
+          for code in re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>',s,re.S):
+              if not code.strip():continue
+              with tempfile.NamedTemporaryFile(suffix='.js',mode='w',encoding='utf-8') as f:
+                  f.write(code);f.flush();subprocess.run(['node','--check',f.name],check=True)
+          print('Owner IDs, compact state, logout wiring and JavaScript syntax: PASS')
+          QA
+          git add -- owner.html owner-brushup.css
+          git diff --cached --check
+          test "$(git diff --cached --name-only | sort)" = "$(printf '%s\n' owner-brushup.css owner.html)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'YAKINIKU R1.02 compact owner header after login'
+          git push origin HEAD:main
