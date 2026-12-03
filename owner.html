@@ -1,11 +1,11 @@
 <!doctype html>
 <!-- YAKINIKU-7-FINAL-BRUSHUP-20260717 -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜オーナーPC管理</title><link rel="stylesheet" href="yakiniku.css"><link rel="stylesheet" href="owner-brushup.css"></head><body>
+<meta name="theme-color" content="#211815"><title>DPRO 焼肉店｜オーナーPC管理</title><link rel="stylesheet" href="yakiniku.css"><link rel="stylesheet" href="owner-brushup.css?v=r1-02"></head><body class="yk-owner-page">
 <header class="topbar"><div class="topbar-inner"><a class="brand" data-page="home"><span class="brand-mark">炭</span><span><strong id="brandName">DPRO 焼肉ダイニング</strong><small>予約・順番・顧客・店舗設定</small></span></a>
-<div class="top-actions"><a class="btn outline small-btn" data-page="ownerIpad">スタッフiPad</a><a class="btn outline small-btn hide-mobile" data-page="systemCheck">システム確認</a></div></div></header>
+<div class="top-actions"><span class="yk-session-date" id="businessDate" aria-label="営業日">－</span><a class="btn outline small-btn" data-page="ownerIpad">スタッフiPad</a><a class="btn outline small-btn hide-mobile" data-page="systemCheck">システム確認</a><button type="button" id="ykTopLogout" class="btn sub small-btn">ログアウト</button></div></div></header>
 <main class="page yk-owner-r1">
-<section class="hero"><div class="hero-grid"><div><p class="eyebrow">OWNER DASHBOARD</p><h1>本日の営業を、ひとつの画面で。</h1><p>予約・順番待ち・テーブル回転・顧客情報・店舗設定を管理します。</p></div><span class="hero-badge" id="businessDate">－</span></div></section>
+<section class="hero"><div class="hero-grid"><div><p class="eyebrow">OWNER DASHBOARD</p><h1>本日の営業を、ひとつの画面で。</h1><p>予約・順番待ち・テーブル回転・顧客情報・店舗設定を管理します。</p></div></div></section>
 <section class="panel authbar"><label class="field"><span class="field-label">管理コード</span><input id="adminCode" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="管理コードを入力"></label><button id="connectBtn" class="btn green">管理画面を開く</button><button id="clearBtn" class="btn sub">ログアウト</button></section>
 <section id="ownerArea" class="hidden yk-owner-layout">
 <nav class="tabs panel yk-side" aria-label="業務メニュー"><strong>業務メニュー</strong><button class="tab active" data-tab="dashboard">営業画面</button><button class="tab" data-tab="reservations">予約・カレンダー</button><button class="tab" data-tab="queue">順番受付</button><button class="tab" data-tab="tables">テーブル</button><button class="tab" data-tab="customers">顧客検索</button><button class="tab" data-tab="analytics">分析</button><button class="tab" data-tab="settings">店舗設定</button><a class="btn sub" href="guide-center.html" id="ykGuideCenter">マニュアル・資料</a><div class="yk-guide-slot" id="ykGuideSlot"></div></nav><div class="yk-workspace"><button type="button" id="ykBack" class="btn sub hidden">← 営業画面へ戻る</button>
@@ -46,9 +46,10 @@
 </div></section></main><div id="dproToast" class="toast hidden"></div>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script><script src="config.js"></script><script src="common.js"></script>
 <script>
-const $=YK.byId;let dash=null,settingsData=null,connected=false,phoneCustomer=null,phoneSlot=null;
+const $=YK.byId;let dash=null,settingsData=null,connected=false,phoneCustomer=null,phoneSlot=null,ykDashSeq=0;
 YK.ensureAdminInput($("adminCode"));
-$("clearBtn").onclick=()=>{YK.clearAdminCode();$("adminCode").value="";$("ownerArea").classList.add("hidden");connected=false;ykReservationSeq++;document.dispatchEvent(new Event("yk-owner-logout"))};
+$("clearBtn").onclick=()=>{ykDashSeq++;YK.clearAdminCode();$("adminCode").value="";$("ownerArea").classList.add("hidden");connected=false;ykReservationSeq++;document.dispatchEvent(new Event("yk-owner-logout"))};
+$("ykTopLogout").onclick=()=>$("clearBtn").click();
 $("connectBtn").onclick=async()=>{YK.setAdminCode($("adminCode").value);await loadDashboard(true)};
 $("refreshDashboard").onclick=()=>loadDashboard(true);
 $("newPhoneReservation").onclick=openPhoneReservation;$("newWaitBtn").onclick=openWalkin;
@@ -56,7 +57,8 @@ YK.queryAll(".tab").forEach(b=>b.onclick=()=>{YK.queryAll(".tab").forEach(x=>x.c
 YK.queryAll(".settings-link").forEach(b=>b.onclick=()=>{YK.queryAll(".settings-link").forEach(x=>x.classList.remove("active"));YK.queryAll(".settings-pane").forEach(x=>x.classList.remove("active"));b.classList.add("active");$(`settings-${b.dataset.settings}`).classList.add("active")});
 
 async function loadDashboard(showToast=false){
- try{dash=await YK.adminApi("/api/admin/dashboard");connected=true;$("ownerArea").classList.remove("hidden");$("businessDate").textContent=YK.dateOnlyJp(dash.business_date);renderDashboard();if(showToast)YK.toast("最新状況を取得しました","good")}catch(e){connected=false;YK.showError(e)}
+ const seq=++ykDashSeq;
+ try{const data=await YK.adminApi("/api/admin/dashboard");if(seq!==ykDashSeq)return;dash=data;connected=true;$("ownerArea").classList.remove("hidden");$("businessDate").textContent=YK.dateOnlyJp(dash.business_date);renderDashboard();if(showToast)YK.toast("最新状況を取得しました","good")}catch(e){if(seq!==ykDashSeq)return;connected=false;$("ownerArea").classList.add("hidden");ykReservationSeq++;document.dispatchEvent(new Event("yk-owner-logout"));YK.showError(e)}
 }
 function renderDashboard(){
  const s=dash.summary||{};$("metricReservations").textContent=`${s.reservation_groups||0}組`;$("metricWait").textContent=`${s.waiting_groups||0}組`;$("metricAvailable").textContent=`${s.available_tables||0}卓`;$("metricBusy").textContent=`${(s.occupied_tables||0)+(s.cleaning_tables||0)}卓`;

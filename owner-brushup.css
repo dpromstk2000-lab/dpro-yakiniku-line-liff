@@ -6,3 +6,20 @@
 .yk-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.yk-cal-grid[data-mode=day]{grid-template-columns:minmax(0,1fr)}.yk-cal-day{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;overflow-wrap:anywhere;padding:10px 6px}.yk-cal-day strong,.yk-cal-day span{font-size:14px}
 @media(max-width:1000px){.yk-owner-layout{grid-template-columns:185px minmax(0,1fr)}.yk-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.yk-workspace .settings-shell{grid-template-columns:1fr}}
 @media(max-width:720px){.yk-owner-layout{grid-template-columns:1fr}.yk-owner-layout .yk-side{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}.yk-side>strong{grid-column:1/-1}.yk-side>.yk-guide-slot{margin-top:0;padding:0;border:0}.yk-cal-grid{gap:3px}.yk-cal-day{padding:6px 2px;align-items:center}.yk-cal-day strong,.yk-cal-day span{font-size:11px}.yk-owner-r1{padding:10px 8px 40px}.yk-modes{margin-left:0}}
+
+/* R1.02 compact owner header: connected state follows existing ownerArea visibility. */
+.yk-owner-page .topbar-inner{max-width:1800px;min-height:60px;padding:7px 18px;gap:10px}
+.yk-owner-page .brand-mark{width:42px;height:42px;font-size:22px;border-radius:12px}
+.yk-owner-page .brand strong{font-size:18px}
+.yk-owner-page .demo-banner{top:60px;padding:5px 12px;font-size:13px;line-height:1.45}
+.yk-owner-page .yk-session-date,.yk-owner-page #ykTopLogout{display:none}
+.yk-owner-page:has(#ownerArea:not(.hidden)) .yk-owner-r1>.hero,.yk-owner-page:has(#ownerArea:not(.hidden)) .yk-owner-r1>.authbar{display:none}
+.yk-owner-page:has(#ownerArea:not(.hidden)) .yk-session-date{display:inline-flex;align-items:center;white-space:nowrap;font-size:14px;font-weight:800;color:var(--muted)}
+.yk-owner-page:has(#ownerArea:not(.hidden)) #ykTopLogout{display:inline-flex;align-items:center;white-space:nowrap}
+.yk-owner-page:has(#ownerArea:not(.hidden)) .yk-owner-r1{padding-top:10px}
+.yk-owner-page .yk-owner-layout{scroll-margin-top:100px}
+.yk-owner-page .yk-owner-layout .yk-side{top:100px;max-height:calc(100dvh - 112px)}
+.yk-owner-page .yk-workspace>.tab-panel>.panel{padding:15px;margin-top:12px}
+.yk-owner-page .yk-metrics button.metric{padding:12px 15px}
+.yk-owner-page .quick-action{padding:12px}
+@media(max-width:720px){.yk-owner-page .topbar-inner{flex-wrap:wrap;padding:6px 10px;min-height:0;gap:5px}.yk-owner-page .topbar{position:relative}.yk-owner-page .demo-banner{position:relative;top:auto}.yk-owner-page .top-actions{flex-wrap:wrap;gap:5px;width:100%}.yk-owner-page .top-actions .btn{font-size:13px;min-height:38px;padding:6px 9px}.yk-owner-page .yk-session-date{font-size:12px}.yk-owner-page .yk-owner-layout .yk-side{max-height:none;top:auto}.yk-owner-page .yk-owner-layout{scroll-margin-top:12px}.yk-owner-page .yk-workspace>.tab-panel>.panel{padding:12px}}
