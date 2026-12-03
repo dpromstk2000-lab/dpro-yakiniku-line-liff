@@ -123,7 +123,6 @@ jobs:
           by('connectBtn').addEventListener('click',()=>{loaded=false;generation++;grid.replaceChildren();status.textContent='再接続後、件数更新を押してください。'});
           if(YK.demoView){const p=document.createElement('p');p.className='small';p.textContent='公開DEMO：管理コード 1234／閲覧専用（登録・変更は実行しません）';document.querySelector('.authbar').append(p)}
           })();
-          
           JS_PATCH
           cat > owner-brushup.css <<'CSS_PATCH'
           /* YAKINIKU R1: owner-only layout */
@@ -134,7 +133,6 @@ jobs:
           .yk-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.yk-cal-grid[data-mode=day]{grid-template-columns:minmax(0,1fr)}.yk-cal-day{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;overflow-wrap:anywhere;padding:10px 6px}.yk-cal-day strong,.yk-cal-day span{font-size:14px}
           @media(max-width:1000px){.yk-owner-layout{grid-template-columns:185px minmax(0,1fr)}.yk-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.yk-workspace .settings-shell{grid-template-columns:1fr}}
           @media(max-width:720px){.yk-owner-layout{grid-template-columns:1fr}.yk-owner-layout .yk-side{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}.yk-side>strong{grid-column:1/-1}.yk-side>.yk-guide-slot{margin-top:0;padding:0;border:0}.yk-cal-grid{gap:3px}.yk-cal-day{padding:6px 2px;align-items:center}.yk-cal-day strong,.yk-cal-day span{font-size:11px}.yk-owner-r1{padding:10px 8px 40px}.yk-modes{margin-left:0}}
-          
           CSS_PATCH
           python3 /tmp/yakiniku_patch.py
           node --check common.js
