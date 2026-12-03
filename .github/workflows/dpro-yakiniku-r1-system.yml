@@ -1,0 +1,218 @@
+name: DPRO YAKINIKU R1 system brush-up
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dpro-yakiniku-r1-system.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dpro-yakiniku-r1-system
+  cancel-in-progress: false
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply exact-source patch and validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout --detach origin/main
+          test "$(git hash-object owner.html)" = "fee4cda1d9c9fc4c0fe3aa2a6e53ec23392fec5b" || { echo "Source changed: owner.html"; exit 32; }
+          test "$(git hash-object common.js)" = "7f585a2ce2317cd237284bdc7988b3bdf23cc403" || { echo "Source changed: common.js"; exit 32; }
+          test "$(git hash-object tutorial.js)" = "8e88b50f5f5e707dd620e384cdc9880c7dbf9ace" || { echo "Source changed: tutorial.js"; exit 32; }
+          test "$(git hash-object index.html)" = "0df1727e578324c0a8d4c782ec5a035b92fc26d8" || { echo "Source changed: index.html"; exit 32; }
+          test "$(git hash-object yakiniku.css)" = "531db990b97091eeb997cf3a0336541cb8a1ebec" || { echo "Source changed: yakiniku.css"; exit 32; }
+          test ! -e owner-brushup.js && test ! -e owner-brushup.css
+          cat > /tmp/yakiniku_patch.py <<'PY_PATCH'
+          from pathlib import Path
+          import re
+          
+          def once(s,a,b):
+              assert s.count(a)==1, f'Anchor mismatch: {a[:120]}'
+              return s.replace(a,b,1)
+          
+          def patch():
+              p=Path('owner.html');s=p.read_text()
+              s=once(s,'<main class="page">','<main class="page yk-owner-r1">')
+              s=once(s,'<button id="clearBtn" class="btn sub">削除</button>','<button id="clearBtn" class="btn sub">ログアウト</button>')
+              s=once(s,'<section id="ownerArea" class="hidden">','<section id="ownerArea" class="hidden yk-owner-layout">')
+              start=s.index('<div class="grid four">');ts=s.index('<div class="tabs panel"',start);te=s.index('</div>',ts)+6
+              metrics=once(s[start:ts],'<div class="grid four">','<div class="grid four yk-metrics">')
+              for ident,tab in [('metricReservations','reservations'),('metricWait','queue'),('metricAvailable','tables'),('metricBusy','tables')]:
+                  pattern=r'<div class="metric([^\"]*)">(<span>[^<]+</span><b id="'+ident+r'">[^<]+</b>)</div>'
+                  metrics,n=re.subn(pattern,lambda m:f'<button type="button" class="metric{m[1]}" data-jump="{tab}">{m[2]}<small>詳細を見る</small></button>',metrics)
+                  assert n==1,ident
+              tabs=once(s[ts:te],'<div class="tabs panel" style="padding:12px">','<nav class="tabs panel yk-side" aria-label="業務メニュー"><strong>業務メニュー</strong>')
+              assert tabs.endswith('</div>')
+              tabs=tabs[:-6]+'<a class="btn sub" href="guide-center.html" id="ykGuideCenter">マニュアル・資料</a><div class="yk-guide-slot" id="ykGuideSlot"></div></nav>'
+              tabs=once(tabs,'>予約一覧</button>','>予約・カレンダー</button>')
+              s=s[:start]+tabs+'<div class="yk-workspace"><button type="button" id="ykBack" class="btn sub hidden">← 営業画面へ戻る</button>'+s[te:]
+              s=once(s,'<section id="tab-dashboard" class="tab-panel active">','<section id="tab-dashboard" class="tab-panel active">'+metrics)
+              s=once(s,'</section></main><div id="dproToast"','</div></section></main><div id="dproToast"')
+              cal='''<div class="panel" id="ykCalendar"><div class="panel-title"><div><h2>予約カレンダー</h2><p class="small">予約一覧と同じAPIの全ステータス件数。上限200件。</p></div><button type="button" id="ykCalRefresh" class="btn sub">件数更新</button></div><div class="yk-cal-tools"><button type="button" class="btn sub" id="ykPrev">前</button><button type="button" class="btn sub" id="ykToday">今日</button><button type="button" class="btn sub" id="ykNext">次</button><strong id="ykCalTitle"></strong><div class="yk-modes" aria-label="表示期間"><button type="button" data-mode="day" aria-pressed="true">日</button><button type="button" data-mode="week" aria-pressed="false">週</button><button type="button" data-mode="month" aria-pressed="false">月</button></div></div><div id="ykCalGrid" class="yk-cal-grid"></div><p class="small" id="ykCalStatus" role="status"></p></div>'''
+              s=once(s,'<section id="tab-reservations" class="tab-panel"><div class="panel">','<section id="tab-reservations" class="tab-panel">'+cal+'<div class="panel">')
+              s=once(s,'$("reservationDate").value=dash.business_date;searchReservations();loadClosedWait();','if(!$("reservationDate").value)$("reservationDate").value=dash.business_date;searchReservations();loadClosedWait();')
+              old='''async function searchReservations(){if(!connected)return;try{const d=await YK.adminApi("/api/admin/reservations",{query:{date:$("reservationDate").value,q:$("reservationQ").value,limit:200}});$("allReservations").innerHTML=d.reservations.map(reservationCard).join("")||'<div class="empty">該当する予約はありません。</div>'}catch(e){YK.showError(e)}}'''
+              new='''let ykReservationSeq=0;async function searchReservations(){if(!connected)return;const n=++ykReservationSeq;try{const d=await YK.adminApi("/api/admin/reservations",{query:{date:$("reservationDate").value,q:$("reservationQ").value,limit:200}});if(n!==ykReservationSeq||!connected)return;if(!Array.isArray(d.reservations))throw new Error("予約一覧の応答が不正です");$("allReservations").innerHTML=d.reservations.map(reservationCard).join("")||'<div class="empty">該当する予約はありません。</div>'}catch(e){if(n!==ykReservationSeq||!connected)return;$("allReservations").textContent="予約を取得できませんでした。再検索してください。";YK.showError(e)}}'''
+              s=once(s,old,new)
+              s=once(s,'name="target_date" value="${s.target_date||YK.todayJst()}" required','name="target_date" min="${YK.todayJst()}" value="${s.target_date||YK.todayJst()}" required')
+              s=once(s,'if(entity==="special-dates"){','if(entity==="special-dates"){\n  if(!d.target_date||d.target_date<YK.todayJst()){YK.toast("過去の臨時営業・休業は登録できません","bad");return;}')
+              s=once(s,'$("clearBtn").onclick=()=>{YK.clearAdminCode();$("adminCode").value="";$("ownerArea").classList.add("hidden");connected=false};','$("clearBtn").onclick=()=>{YK.clearAdminCode();$("adminCode").value="";$("ownerArea").classList.add("hidden");connected=false;ykReservationSeq++;document.dispatchEvent(new Event("yk-owner-logout"))};')
+              s=once(s,'</script></body></html>','</script><script src="owner-brushup.js"></script></body></html>')
+              s=once(s,'<link rel="stylesheet" href="yakiniku.css">','<link rel="stylesheet" href="yakiniku.css"><link rel="stylesheet" href="owner-brushup.css">')
+              p.write_text(s)
+              p=Path('tutorial.js');s=p.read_text();p.write_text(once(s,'document.body.append(halo,card,launcher,live);','document.body.append(halo,card,live);(document.getElementById("ykGuideSlot")||document.body).append(launcher);'))
+              p=Path('index.html');s=p.read_text()
+              roles='''<section id="ykDemoRoles" class="panel hidden"><div class="panel-title"><div><h2>公開DEMO：役割別入口</h2><p class="small">管理コード1234・架空データ閲覧専用</p></div></div><div class="grid three"><a class="card" data-page="owner" href="owner.html?demo=1"><h3>オーナーPC</h3><p class="small">予約・カレンダー・店舗設定</p></a><a class="card" data-page="ownerIpad" href="owner-ipad.html?demo=1"><h3>スタッフiPad</h3><p class="small">呼出・着席・卓回転</p></a><a class="card" data-page="reception" href="reception.html?demo=1"><h3>店頭受付</h3></a><a class="card" data-page="display" href="display.html?demo=1"><h3>待合表示</h3></a><a class="card" href="demo-guide.html?demo=1"><h3>DEMOガイド</h3></a><a class="card" href="guide-center.html?demo=1"><h3>操作マニュアル</h3></a></div></section>'''
+              s=once(s,'<section id="courses" class="panel">',roles+'<section id="courses" class="panel">');s=once(s,'const $=YK.byId;','const $=YK.byId;\nif(YK.demoView&&YK.shopCode===YK.C.shopCode)$("ykDemoRoles").classList.remove("hidden");');p.write_text(s)
+              p=Path('common.js');s=p.read_text();s=once(s,'const shopCode = qs.get("shop_code") || C.shopCode || "dpro_yakiniku_demo";\n  const demoView = qs.get("demo") === "1";','const demoView = qs.get("demo") === "1";\n  const shopCode = demoView ? (C.shopCode || "dpro_yakiniku_demo") : (qs.get("shop_code") || C.shopCode || "dpro_yakiniku_demo");');p.write_text(s)
+          if __name__=='__main__':patch()
+          
+          PY_PATCH
+          cat > owner-brushup.js <<'JS_PATCH'
+          /* YAKINIKU R1: read-only calendar, existing reservation API. */
+          (() => {
+          'use strict';
+          const by=id=>document.getElementById(id);
+          const date=by('reservationDate'), grid=by('ykCalGrid'), status=by('ykCalStatus');
+          let mode='day', generation=0, loaded=false;
+          const iso=d=>d.toISOString().slice(0,10), utc=s=>new Date(s+'T00:00:00Z');
+          function shift(s,n){const d=utc(s);d.setUTCDate(d.getUTCDate()+n);return iso(d)}
+          function dates(s,m){
+           if(m==='day')return [s];
+           const d=utc(s);
+           if(m==='week'){const first=shift(s,-((d.getUTCDay()+6)%7));return Array.from({length:7},(_,i)=>shift(first,i))}
+           const first=iso(new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)));
+           const n=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
+           return Array.from({length:n},(_,i)=>shift(first,i));
+          }
+          function move(s,m,n){if(m!=='month')return shift(s,n*(m==='week'?7:1));const d=utc(s),t=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+n,1));t.setUTCDate(Math.min(d.getUTCDate(),new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate()));return iso(t)}
+          const selected=()=>date.value||YK.todayJst();
+          function selectDay(s){date.value=s;searchReservations();render()}
+          function render(){
+           if(!connected)return;
+           const token=++generation,s=selected(),days=dates(s,mode);
+           loaded=true;grid.replaceChildren();grid.dataset.mode=mode;
+           by('ykCalTitle').textContent=mode==='month'?s.slice(0,7):days[0]+(days.length>1?' ～ '+days.at(-1):'');
+           status.textContent='件数取得中…';
+           if(mode==='month'){for(let i=0;i<(utc(days[0]).getUTCDay()+6)%7;i++){const blank=document.createElement('div');blank.className='yk-cal-blank';grid.append(blank)}}
+           const nodes=days.map(day=>{const b=document.createElement('button');b.type='button';b.className='yk-cal-day';b.setAttribute('aria-pressed',String(day===s));const label=document.createElement('strong');label.textContent=day.slice(5)+' ('+'日月火水木金土'[utc(day).getUTCDay()]+')';const count=document.createElement('span');count.textContent='取得中';b.append(label,count);b.onclick=()=>{date.value=day;searchReservations();grid.querySelectorAll('.yk-cal-day').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))};grid.append(b);return count});
+           let next=0,errors=0;
+           async function worker(){while(token===generation&&connected&&next<days.length){const i=next++;try{const r=await YK.adminApi('/api/admin/reservations',{query:{date:days[i],limit:200}});if(token!==generation||!connected)return;if(!Array.isArray(r.reservations))throw Error('response');nodes[i].textContent=r.reservations.length>=200?'200件以上':r.reservations.length+'件'}catch(e){if(token!==generation||!connected)return;errors++;nodes[i].textContent='取得不可'}}}
+           Promise.all(Array.from({length:Math.min(3,days.length)},worker)).then(()=>{if(token!==generation||!connected)return;status.textContent=errors?errors+'日分取得できませんでした。件数更新で再取得してください。':'取得時刻 '+new Date().toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'})+' JST（一覧の検索条件とは独立）'});
+          }
+          function jump(tab){document.querySelector('.yk-side [data-tab="'+tab+'"]')?.click();by('ownerArea').scrollIntoView({block:'start',behavior:'smooth'})}
+          document.querySelectorAll('.yk-side [data-tab]').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.tab;by('ykBack').classList.toggle('hidden',t==='dashboard');document.querySelectorAll('.yk-side [data-tab]').forEach(x=>x.setAttribute('aria-current',x===b?'page':'false'));if(t==='reservations'&&connected){searchReservations();if(!loaded)render()}}));
+          document.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{if(b.dataset.jump==='reservations'){date.value=YK.todayJst();mode='day';loaded=false;document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.mode==='day')))}jump(b.dataset.jump)});
+          by('ykBack').onclick=()=>jump('dashboard');
+          by('ykGuideCenter').href=YK.carryQuery('guide-center.html');
+          by('ykPrev').onclick=()=>selectDay(move(selected(),mode,-1));
+          by('ykNext').onclick=()=>selectDay(move(selected(),mode,1));
+          by('ykToday').onclick=()=>selectDay(YK.todayJst());
+          by('ykCalRefresh').onclick=()=>{searchReservations();render()};
+          date.addEventListener('change',()=>{if(date.value)selectDay(date.value)});
+          document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()});
+          document.addEventListener('yk-owner-logout',()=>{generation++;loaded=false;grid.replaceChildren();status.textContent='';date.value='';by('allReservations').replaceChildren();jump('dashboard')});
+          by('connectBtn').addEventListener('click',()=>{loaded=false;generation++;grid.replaceChildren();status.textContent='再接続後、件数更新を押してください。'});
+          if(YK.demoView){const p=document.createElement('p');p.className='small';p.textContent='公開DEMO：管理コード 1234／閲覧専用（登録・変更は実行しません）';document.querySelector('.authbar').append(p)}
+          })();
+          
+          JS_PATCH
+          cat > owner-brushup.css <<'CSS_PATCH'
+          /* YAKINIKU R1: owner-only layout */
+          .yk-owner-r1{max-width:1800px;padding:12px 18px 50px}.yk-owner-r1>.hero{padding:15px 20px}.yk-owner-r1>.hero h1{font-size:clamp(22px,2.1vw,29px)}.yk-owner-r1>.hero p{margin:4px 0 0}.yk-owner-r1>.authbar{margin:12px 0}
+          .yk-owner-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start;scroll-margin-top:130px}.yk-owner-layout .yk-side{display:flex;flex-direction:column;align-items:stretch;gap:8px;position:sticky;top:125px;margin:0;padding:12px;max-height:calc(100vh - 140px);overflow:auto}.yk-side>.tab{width:100%;text-align:left;white-space:normal;min-height:44px}.yk-side>.yk-guide-slot{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}.yk-guide-slot .dpro-tutorial-launcher{position:static!important;width:100%;border-radius:12px;box-shadow:none}
+          .yk-workspace{min-width:0}.yk-workspace>.tab-panel>.panel:first-child{margin-top:0}.yk-metrics{gap:10px}.yk-metrics button.metric{text-align:left;cursor:pointer;min-width:0;display:flex;flex-direction:column;gap:4px;align-items:flex-start;white-space:normal}.yk-metrics .metric b{line-height:1.2;font-size:clamp(24px,2.5vw,36px);overflow-wrap:anywhere}.yk-metrics small{font-size:13px}
+          #ykBack{margin-bottom:12px}.yk-cal-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}.yk-modes{display:flex;gap:5px;margin-left:auto}.yk-modes button,.yk-cal-day{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px;color:var(--ink);cursor:pointer;min-height:44px}.yk-modes button[aria-pressed=true],.yk-cal-day[aria-pressed=true]{background:var(--charcoal);color:#fff;border-color:var(--charcoal)}
+          .yk-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.yk-cal-grid[data-mode=day]{grid-template-columns:minmax(0,1fr)}.yk-cal-day{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;overflow-wrap:anywhere;padding:10px 6px}.yk-cal-day strong,.yk-cal-day span{font-size:14px}
+          @media(max-width:1000px){.yk-owner-layout{grid-template-columns:185px minmax(0,1fr)}.yk-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.yk-workspace .settings-shell{grid-template-columns:1fr}}
+          @media(max-width:720px){.yk-owner-layout{grid-template-columns:1fr}.yk-owner-layout .yk-side{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}.yk-side>strong{grid-column:1/-1}.yk-side>.yk-guide-slot{margin-top:0;padding:0;border:0}.yk-cal-grid{gap:3px}.yk-cal-day{padding:6px 2px;align-items:center}.yk-cal-day strong,.yk-cal-day span{font-size:11px}.yk-owner-r1{padding:10px 8px 40px}.yk-modes{margin-left:0}}
+          
+          CSS_PATCH
+          python3 /tmp/yakiniku_patch.py
+          node --check common.js
+          node --check tutorial.js
+          node --check owner-brushup.js
+          python3 - <<'PY_QA'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          import re,subprocess,tempfile
+          class IDs(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.ids=set()
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if 'id' in a:
+                      assert a['id'] not in self.ids, a['id']
+                      self.ids.add(a['id'])
+          for f in ['owner.html','index.html']:
+              s=Path(f).read_text(); parser=IDs(); parser.feed(s)
+              for code in re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>',s,re.S):
+                  if not code.strip():continue
+                  with tempfile.NamedTemporaryFile(suffix='.js',mode='w') as t:
+                      t.write(code);t.flush();subprocess.run(['node','--check',t.name],check=True)
+              if f=='owner.html':
+                  assert {'ownerArea','ykCalendar','ykBack','ykGuideSlot','reservationDate','allReservations','metricReservations','tab-settings','tab-analytics','tab-tables','tab-queue','tab-customers'} <= parser.ids
+                  assert 'if(!$("reservationDate").value)' in s
+                  assert s.count('data-jump=')==4
+          print('Static HTML IDs and JS syntax: PASS')
+          PY_QA
+          node - <<'JS_QA'
+          const fs=require('fs'),assert=require('assert'),vm=require('vm');
+          const js=fs.readFileSync('owner-brushup.js','utf8');
+          const chunk=js.slice(js.indexOf('const iso='),js.indexOf('const selected='));
+          vm.runInNewContext(chunk+`
+          assert.equal(dates('2028-02-15','month').length,29);assert.equal(dates('2026-02-15','month').length,28);assert.equal(dates('2026-12-03','week')[0],'2026-11-30');assert.equal(move('2026-01-31','month',1),'2026-02-28');assert.equal(move('2026-12-31','day',1),'2027-01-01');assert.equal(move('2026-12-31','week',1),'2027-01-07');`,{assert});
+          console.log('Calendar date rules: 6/6 PASS');
+          JS_QA
+          git add -- owner.html common.js tutorial.js index.html owner-brushup.js owner-brushup.css
+          git diff --cached --check
+          expected=$(printf '%s\n' common.js index.html owner-brushup.css owner-brushup.js owner.html tutorial.js | sort)
+          test "$(git diff --cached --name-only | sort)" = "$expected"
+      - name: Live read-only API verification (no writes)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY_API'
+          import urllib.request, urllib.error, json
+          base='https://cbknucemarcpbscirzyv.supabase.co/functions/v1/yakiniku-product-ready'
+          def get(path,code=None):
+              headers={'Accept':'application/json','Origin':'https://dpromstk2000-lab.github.io'}
+              if code is not None: headers['x-admin-code']=code
+              req=urllib.request.Request(base+path,headers=headers)
+              with urllib.request.urlopen(req,timeout=30) as r: return json.load(r)
+          h=get('/api/health?shop_code=dpro_yakiniku_demo')
+          assert h['ok'] and h['legacy_worker']['reachable']
+          w=h['legacy_worker']['data']
+          assert w['production_guard'] and w['database']['ok']
+          assert w['shop_code']=='dpro_yakiniku_demo' and w['database']['shop']['is_demo'] is True
+          print('Gateway and Worker health:',h['version'],w['version'])
+          date=w['jst_date']
+          r=get('/api/admin/reservations?shop_code=dpro_yakiniku_demo&date='+date+'&limit=200','1234')
+          assert r.get('ok',True) and isinstance(r['reservations'],list)
+          print('Reservation list API: PASS')
+          try:
+              get('/api/admin/reservations?shop_code=dpro_yakiniku_demo&date='+date+'&limit=200')
+          except urllib.error.HTTPError as e:
+              assert e.code in (401,403)
+          else:
+              raise AssertionError('Unauthenticated reservation read accepted')
+          print('Unauthenticated read denied: PASS')
+          PY_API
+      - name: Commit only the six audited files (no force)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" || { echo 'main changed during QA; stopped safely'; exit 43; }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'YAKINIKU R1 calendar, navigation and demo role entries'
+          git push origin HEAD:main
