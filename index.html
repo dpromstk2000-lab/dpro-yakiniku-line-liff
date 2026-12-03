@@ -22,7 +22,7 @@
 <a class="card" href="#courses" style="text-decoration:none"><h3>コース案内</h3><p class="muted">席のみ・食べ放題・宴会コース</p></a>
 <a class="card" href="#shopInfo" style="text-decoration:none"><h3>店舗情報</h3><p class="muted">営業時間・住所・電話番号</p></a>
 </section>
-<section id="courses" class="panel"><div class="panel-title"><div><h2>コース</h2><div class="small">利用時間と料金を確認して予約できます。</div></div></div><div id="courseList" class="grid three"><div class="loading">読み込み中…</div></div></section>
+<section id="ykDemoRoles" class="panel hidden"><div class="panel-title"><div><h2>公開DEMO：役割別入口</h2><p class="small">管理コード1234・架空データ閲覧専用</p></div></div><div class="grid three"><a class="card" data-page="owner" href="owner.html?demo=1"><h3>オーナーPC</h3><p class="small">予約・カレンダー・店舗設定</p></a><a class="card" data-page="ownerIpad" href="owner-ipad.html?demo=1"><h3>スタッフiPad</h3><p class="small">呼出・着席・卓回転</p></a><a class="card" data-page="reception" href="reception.html?demo=1"><h3>店頭受付</h3></a><a class="card" data-page="display" href="display.html?demo=1"><h3>待合表示</h3></a><a class="card" href="demo-guide.html?demo=1"><h3>DEMOガイド</h3></a><a class="card" href="guide-center.html?demo=1"><h3>操作マニュアル</h3></a></div></section><section id="courses" class="panel"><div class="panel-title"><div><h2>コース</h2><div class="small">利用時間と料金を確認して予約できます。</div></div></div><div id="courseList" class="grid three"><div class="loading">読み込み中…</div></div></section>
 <section id="shopInfo" class="panel"><div class="panel-title"><div><h2>店舗情報</h2><div class="small">臨時休業・特別営業時間は予約画面へ自動反映されます。</div></div></div>
 <div class="shop-info-layout">
 <div class="shop-profile"><dl class="kv"><dt>店舗</dt><dd id="shopName">－</dd><dt>電話</dt><dd id="shopPhone">－</dd><dt>住所</dt><dd id="shopAddress">－</dd></dl>
@@ -33,6 +33,7 @@
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script><script src="config.js"></script><script src="common.js"></script>
 <script>
 const $=YK.byId;
+if(YK.demoView&&YK.shopCode===YK.C.shopCode)$("ykDemoRoles").classList.remove("hidden");
 async function load(){
   try{
     const [shop,queue]=await Promise.all([

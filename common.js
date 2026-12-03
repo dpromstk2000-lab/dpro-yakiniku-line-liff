@@ -4,8 +4,8 @@
   "use strict";
   const C = window.DPRO_YAKINIKU_CONFIG || {};
   const qs = new URLSearchParams(location.search);
-  const shopCode = qs.get("shop_code") || C.shopCode || "dpro_yakiniku_demo";
   const demoView = qs.get("demo") === "1";
+  const shopCode = demoView ? (C.shopCode || "dpro_yakiniku_demo") : (qs.get("shop_code") || C.shopCode || "dpro_yakiniku_demo");
   const adminStorageKey = `dpro_yakiniku_admin_${shopCode}`;
   const visitorStorageKey = `dpro_yakiniku_visitor_${shopCode}`;
   const pageBase = /^https?:/i.test(location.href)
