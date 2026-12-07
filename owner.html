@@ -47,8 +47,22 @@
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script><script src="config.js"></script><script src="common.js"></script>
 <script>
 const $=YK.byId;let dash=null,settingsData=null,connected=false,phoneCustomer=null,phoneSlot=null,ykDashSeq=0;
+
+// R9-C: allowlisted, read-only public DEMO navigation; no auth changes.
+const r9cTabs=['dashboard','reservations','queue','tables','customers','analytics','settings'];
+const r9cSettings=['shop','operation','hours','tables','courses','staff','special'];
+let r9cPending=true;
+function r9cApply(){
+ if(!r9cPending||!connected||!YK.demoView||YK.shopCode!=='dpro_yakiniku_demo'||YK.C.shopCode!=='dpro_yakiniku_demo')return;
+ r9cPending=false;const q=new URLSearchParams(location.search);
+ const v=q.get('view'),s=q.get('section');
+ if(!v||q.getAll('view').length!==1||!r9cTabs.includes(v))return;
+ if(s!==null&&(v!=='settings'||q.getAll('section').length!==1||!r9cSettings.includes(s)))return;
+ const tab=YK.queryAll('.yk-side [data-tab]').find(b=>b.dataset.tab===v);if(!tab)return;tab.click();
+ if(s!==null){const sub=YK.queryAll('.settings-link').find(b=>b.dataset.settings===s);if(sub)sub.click();}
+}
 YK.ensureAdminInput($("adminCode"));
-$("clearBtn").onclick=()=>{ykDashSeq++;YK.clearAdminCode();$("adminCode").value="";$("ownerArea").classList.add("hidden");connected=false;ykReservationSeq++;document.dispatchEvent(new Event("yk-owner-logout"))};
+$("clearBtn").onclick=()=>{r9cPending=true;ykDashSeq++;YK.clearAdminCode();$("adminCode").value="";$("ownerArea").classList.add("hidden");connected=false;ykReservationSeq++;document.dispatchEvent(new Event("yk-owner-logout"))};
 $("ykTopLogout").onclick=()=>$("clearBtn").click();
 $("connectBtn").onclick=async()=>{YK.setAdminCode($("adminCode").value);await loadDashboard(true)};
 $("refreshDashboard").onclick=()=>loadDashboard(true);
@@ -58,7 +72,7 @@ YK.queryAll(".settings-link").forEach(b=>b.onclick=()=>{YK.queryAll(".settings-l
 
 async function loadDashboard(showToast=false){
  const seq=++ykDashSeq;
- try{const data=await YK.adminApi("/api/admin/dashboard");if(seq!==ykDashSeq)return;dash=data;connected=true;$("ownerArea").classList.remove("hidden");$("businessDate").textContent=YK.dateOnlyJp(dash.business_date);renderDashboard();if(showToast)YK.toast("最新状況を取得しました","good")}catch(e){if(seq!==ykDashSeq)return;connected=false;$("ownerArea").classList.add("hidden");ykReservationSeq++;document.dispatchEvent(new Event("yk-owner-logout"));YK.showError(e)}
+ try{const data=await YK.adminApi("/api/admin/dashboard");if(seq!==ykDashSeq)return;dash=data;connected=true;$("ownerArea").classList.remove("hidden");$("businessDate").textContent=YK.dateOnlyJp(dash.business_date);renderDashboard();r9cApply();if(showToast)YK.toast("最新状況を取得しました","good")}catch(e){if(seq!==ykDashSeq)return;connected=false;$("ownerArea").classList.add("hidden");ykReservationSeq++;document.dispatchEvent(new Event("yk-owner-logout"));YK.showError(e)}
 }
 function renderDashboard(){
  const s=dash.summary||{};$("metricReservations").textContent=`${s.reservation_groups||0}組`;$("metricWait").textContent=`${s.waiting_groups||0}組`;$("metricAvailable").textContent=`${s.available_tables||0}卓`;$("metricBusy").textContent=`${(s.occupied_tables||0)+(s.cleaning_tables||0)}卓`;
